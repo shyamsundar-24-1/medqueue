@@ -235,4 +235,38 @@ BEGIN
     v_practitioner_id, v_clinic_id, 12, 3, 'accepted'
   )
   ON CONFLICT (practitioner_id, clinic_id) DO UPDATE SET invitation_status = 'accepted';
+
+  -- 8. Ensure upcoming 7-day sample slots exist for all verified practitioners
+  INSERT INTO public.appointment_slots (
+    practitioner_id, clinic_id, slot_start_utc, slot_end_utc, tier, status, capacity, booked_count
+  )
+  SELECT
+    pc.practitioner_id,
+    pc.clinic_id,
+    ((CURRENT_DATE + d.day_offset) + (s.hour_val || ' hours')::INTERVAL + (s.min_val || ' minutes')::INTERVAL) AT TIME ZONE 'Asia/Kolkata',
+    ((CURRENT_DATE + d.day_offset) + (s.hour_val || ' hours')::INTERVAL + ((s.min_val + 15) || ' minutes')::INTERVAL) AT TIME ZONE 'Asia/Kolkata',
+    s.tier_val::appointment_tier_type,
+    'available'::slot_status_type,
+    1,
+    0
+  FROM public.practitioner_clinics pc
+  JOIN public.practitioners p ON p.id = pc.practitioner_id
+  CROSS JOIN (SELECT generate_series(1, 7) AS day_offset) d
+  CROSS JOIN (
+    VALUES
+      (10, 0, 'regular'),
+      (10, 30, 'priority_reserved'),
+      (19, 30, 'after_hours')
+  ) AS s(hour_val, min_val, tier_val)
+  WHERE p.is_verified = true
+    AND pc.is_active = true
+    AND pc.invitation_status = 'accepted'
+    AND (s.tier_val <> 'after_hours' OR p.offers_after_hours = true)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.appointment_slots existing
+      WHERE existing.practitioner_id = pc.practitioner_id
+        AND existing.clinic_id = pc.clinic_id
+        AND existing.slot_start_utc = (((CURRENT_DATE + d.day_offset) + (s.hour_val || ' hours')::INTERVAL + (s.min_val || ' minutes')::INTERVAL) AT TIME ZONE 'Asia/Kolkata')
+        AND existing.tier = s.tier_val::appointment_tier_type
+    );
 END $$;

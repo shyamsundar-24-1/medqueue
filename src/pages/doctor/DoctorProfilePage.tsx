@@ -13,6 +13,13 @@ import { fetchAllSpecialties, SpecialtyItem } from '../../services/marketplaceSe
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { ProfilePhotoUpload } from '../../components/ui/ProfilePhotoUpload';
+import { useFeedbackToast } from '../../components/ui/Toast';
+import {
+  DoctorRegistrationExtras,
+  QualificationDraft,
+  resolveSubmittedQualifications,
+} from '../../components/domain/DoctorRegistrationExtras';
 import {
   Stethoscope,
   GraduationCap,
@@ -30,7 +37,7 @@ export const DoctorProfilePage: React.FC = () => {
   const [allSpecialties, setAllSpecialties] = useState<SpecialtyItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const setFeedback = useFeedbackToast();
 
   // Editable fields
   const [firstName, setFirstName] = useState('');
@@ -50,6 +57,9 @@ export const DoctorProfilePage: React.FC = () => {
   const [regNumber, setRegNumber] = useState('');
   const [regCouncil, setRegCouncil] = useState('Madhya Pradesh Medical Council');
   const [regYear, setRegYear] = useState(2015);
+  const [regPrimarySpecId, setRegPrimarySpecId] = useState('');
+  const [regExtraSpecIds, setRegExtraSpecIds] = useState<string[]>([]);
+  const [regQualifications, setRegQualifications] = useState<QualificationDraft[]>([]);
 
   // New Qualification / Specialty inputs
   const [degName, setDegName] = useState('');
@@ -97,8 +107,25 @@ export const DoctorProfilePage: React.FC = () => {
   const handleRegisterDoctor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.id) return;
-    setIsSaving(true);
     setFeedback(null);
+
+    if (!regPrimarySpecId) {
+      setFeedback({ type: 'error', text: 'Please select your primary medical specialty.' });
+      return;
+    }
+
+    const submittedQuals = resolveSubmittedQualifications(
+      regQualifications,
+      degName,
+      degInst,
+      degYear
+    );
+    if (submittedQuals.length === 0) {
+      setFeedback({ type: 'error', text: 'Please add at least one medical qualification (degree & institution).' });
+      return;
+    }
+
+    setIsSaving(true);
     const { error } = await createPractitionerProfile({
       userId: user.id,
       title,
@@ -109,11 +136,19 @@ export const DoctorProfilePage: React.FC = () => {
       bio,
       regularFeePaise: Math.round(regularFeeInr * 100),
       priorityFeePaise: Math.round(priorityFeeInr * 100),
+      offersSunday,
+      offersAfterHours,
+      avatarUrl: avatarUrl || undefined,
+      specialtyIds: [regPrimarySpecId, ...regExtraSpecIds],
+      qualifications: submittedQuals,
     });
     setIsSaving(false);
     if (error) {
       setFeedback({ type: 'error', text: error });
     } else {
+      setDegName('');
+      setDegInst('');
+      setRegQualifications([]);
       setFeedback({ type: 'success', text: 'Practitioner profile created and submitted for admin verification.' });
       await loadData();
     }
@@ -123,14 +158,19 @@ export const DoctorProfilePage: React.FC = () => {
     if (!doctor || !user?.id) return;
     setIsSaving(true);
     setFeedback(null);
+    const isVerifiedLocked = Boolean(doctor.is_verified);
     const { error } = await updateDoctorProfile(doctor.id, user.id, {
-      first_name: firstName,
-      last_name: lastName,
+      ...(isVerifiedLocked
+        ? {}
+        : {
+            first_name: firstName,
+            last_name: lastName,
+            title,
+            experience_years: Number(experienceYears),
+          }),
       phone,
       avatar_url: avatarUrl,
-      title,
       bio,
-      experience_years: Number(experienceYears),
       consultation_duration_minutes: Number(durationMins),
       regular_fee_paise: Math.round(Number(regularFeeInr) * 100),
       priority_fee_paise: Math.round(Number(priorityFeeInr) * 100),
@@ -195,7 +235,7 @@ export const DoctorProfilePage: React.FC = () => {
 
   if (!doctor) {
     return (
-      <div className="max-w-2xl space-y-6">
+      <div className="w-full space-y-6">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Complete Doctor Registration</h2>
           <p className="text-xs text-slate-500">
@@ -264,6 +304,30 @@ export const DoctorProfilePage: React.FC = () => {
                 />
               </div>
               <div className="sm:col-span-2">
+                <DoctorRegistrationExtras
+                  allSpecialties={allSpecialties}
+                  primarySpecialtyId={regPrimarySpecId}
+                  onPrimarySpecialtyChange={setRegPrimarySpecId}
+                  extraSpecialtyIds={regExtraSpecIds}
+                  onExtraSpecialtyIdsChange={setRegExtraSpecIds}
+                  qualifications={regQualifications}
+                  onQualificationsChange={setRegQualifications}
+                  degName={degName}
+                  onDegNameChange={setDegName}
+                  degInst={degInst}
+                  onDegInstChange={setDegInst}
+                  degYear={degYear}
+                  onDegYearChange={setDegYear}
+                  offersSunday={offersSunday}
+                  onOffersSundayChange={setOffersSunday}
+                  offersAfterHours={offersAfterHours}
+                  onOffersAfterHoursChange={setOffersAfterHours}
+                  avatarUrl={avatarUrl}
+                  onAvatarUrlChange={setAvatarUrl}
+                  initials={`${firstName?.[0] || 'D'}${lastName?.[0] || 'R'}`.toUpperCase()}
+                />
+              </div>
+              <div className="sm:col-span-2">
                 <label className="font-semibold text-slate-700 block mb-1">Professional Biography</label>
                 <textarea
                   rows={3}
@@ -274,9 +338,6 @@ export const DoctorProfilePage: React.FC = () => {
                 />
               </div>
             </div>
-            {feedback && (
-              <p className={feedback.type === 'error' ? 'text-rose-600' : 'text-teal-700'}>{feedback.text}</p>
-            )}
             <div className="flex justify-end">
               <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
                 {isSaving ? 'Submitting...' : 'Submit Practitioner Registration'}
@@ -288,8 +349,13 @@ export const DoctorProfilePage: React.FC = () => {
     );
   }
 
+  const isLockedAfterVerify = Boolean(doctor.is_verified);
+  const lockedInputClass = isLockedAfterVerify
+    ? 'w-full border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-500 cursor-not-allowed'
+    : 'w-full border border-slate-300 rounded-lg px-3 py-2';
+
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Doctor Profile & Credentials</h2>
@@ -305,12 +371,12 @@ export const DoctorProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {feedback && (
-        <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-          feedback.type === 'success' ? 'bg-teal-50 border-teal-200 text-teal-900' : 'bg-rose-50 border-rose-200 text-rose-900'
-        }`}>
-          {feedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-          <span>{feedback.text}</span>
+      {isLockedAfterVerify && (
+        <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0" />
+          <span>
+            Verified credentials (<strong>Name, Title, Registration, Experience, Specialties, Degrees</strong>) are view-only. You can still update your phone, photo, consultation fees, slot duration, and bio.
+          </span>
         </div>
       )}
 
@@ -322,27 +388,41 @@ export const DoctorProfilePage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="font-semibold text-slate-700 block mb-1">Title</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <input value={title} disabled={isLockedAfterVerify} onChange={(e) => setTitle(e.target.value)} className={lockedInputClass} />
           </div>
           <div>
             <label className="font-semibold text-slate-700 block mb-1">First Name</label>
-            <input value={firstName} onChange={(e) => setFirstName(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <input value={firstName} disabled={isLockedAfterVerify} onChange={(e) => setFirstName(e.target.value)} className={lockedInputClass} />
           </div>
           <div>
             <label className="font-semibold text-slate-700 block mb-1">Last Name</label>
-            <input value={lastName} onChange={(e) => setLastName(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <input value={lastName} disabled={isLockedAfterVerify} onChange={(e) => setLastName(e.target.value)} className={lockedInputClass} />
           </div>
           <div>
             <label className="font-semibold text-slate-700 block mb-1">Phone</label>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
+              title="Enter a valid 10-digit mobile number"
+              placeholder="10-digit mobile number"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+            />
           </div>
           <div className="sm:col-span-2">
-            <label className="font-semibold text-slate-700 block mb-1">Profile Photo URL</label>
-            <input value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://..." className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <ProfilePhotoUpload
+              value={avatarUrl}
+              onChange={setAvatarUrl}
+              label="Profile Photo (Optional)"
+              initials={`${firstName?.[0] || 'D'}${lastName?.[0] || 'R'}`.toUpperCase()}
+            />
           </div>
           <div>
             <label className="font-semibold text-slate-700 block mb-1">Experience (Years)</label>
-            <input type="number" value={experienceYears} onChange={(e) => setExperienceYears(Number(e.target.value))} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            <input type="number" value={experienceYears} disabled={isLockedAfterVerify} onChange={(e) => setExperienceYears(Number(e.target.value))} className={lockedInputClass} />
           </div>
           <div>
             <label className="font-semibold text-slate-700 block mb-1">Slot Duration (Mins)</label>
@@ -390,32 +470,43 @@ export const DoctorProfilePage: React.FC = () => {
             Specialties
           </h3>
           <div className="flex flex-wrap gap-2">
-            {(doctor.practitioner_specialties || []).map((ps: any) => (
-              <span key={ps.specialty_id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-medium">
-                {ps.specialties?.name}
-                <button
-                  onClick={() => removeDoctorSpecialty(doctor.id, ps.specialty_id).then(loadData)}
-                  className="text-teal-600 hover:text-rose-600"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
+            {(doctor.practitioner_specialties || []).length === 0 ? (
+              <p className="text-slate-500">No specialties added yet.</p>
+            ) : (
+              (doctor.practitioner_specialties || []).map((ps: any) => (
+                <span key={ps.specialty_id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-medium">
+                  {ps.specialties?.name}
+                  {ps.is_primary && (
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-teal-700">(Primary)</span>
+                  )}
+                  {!isLockedAfterVerify && (
+                    <button
+                      onClick={() => removeDoctorSpecialty(doctor.id, ps.specialty_id).then(loadData)}
+                      className="text-teal-600 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))
+            )}
           </div>
-          <div className="flex gap-2 pt-2">
-            <select
-              value={selectedSpecId}
-              onChange={(e) => setSelectedSpecId(e.target.value)}
-              className="flex-1 border border-slate-300 rounded-lg px-2 py-1.5"
-            >
-              {allSpecialties.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-            <Button variant="outline" size="sm" onClick={handleAddSpec}>
-              <Plus className="w-3.5 h-3.5" /> Add
-            </Button>
-          </div>
+          {!isLockedAfterVerify && (
+            <div className="flex gap-2 pt-2">
+              <select
+                value={selectedSpecId}
+                onChange={(e) => setSelectedSpecId(e.target.value)}
+                className="flex-1 border border-slate-300 rounded-lg px-2 py-1.5"
+              >
+                {allSpecialties.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+              <Button variant="outline" size="sm" onClick={handleAddSpec}>
+                <Plus className="w-3.5 h-3.5" /> Add
+              </Button>
+            </div>
+          )}
         </Card>
 
         <Card className="space-y-3">
@@ -424,29 +515,37 @@ export const DoctorProfilePage: React.FC = () => {
             Qualifications
           </h3>
           <div className="space-y-2">
-            {(doctor.qualifications || []).map((q: any) => (
-              <div key={q.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200">
-                <div>
-                  <p className="font-bold text-slate-800">{q.degree_name}</p>
-                  <p className="text-[11px] text-slate-500">{q.institution} ({q.passing_year})</p>
+            {(doctor.qualifications || []).length === 0 ? (
+              <p className="text-slate-500">No qualifications added yet.</p>
+            ) : (
+              (doctor.qualifications || []).map((q: any) => (
+                <div key={q.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200">
+                  <div>
+                    <p className="font-bold text-slate-800">{q.degree_name}</p>
+                    <p className="text-[11px] text-slate-500">{q.institution} ({q.passing_year})</p>
+                  </div>
+                  {!isLockedAfterVerify && (
+                    <button
+                      onClick={() => removeDoctorQualification(q.id).then(loadData)}
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
-                <button
-                  onClick={() => removeDoctorQualification(q.id).then(loadData)}
-                  className="text-slate-400 hover:text-rose-600"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+              ))
+            )}
+          </div>
+          {!isLockedAfterVerify && (
+            <div className="grid grid-cols-3 gap-2 pt-2">
+              <input placeholder="Degree (MD)" value={degName} onChange={(e) => setDegName(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5" />
+              <input placeholder="Institution" value={degInst} onChange={(e) => setDegInst(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5" />
+              <div className="flex gap-1">
+                <input type="number" value={degYear} onChange={(e) => setDegYear(Number(e.target.value))} className="w-16 border border-slate-300 rounded-lg px-2 py-1.5" />
+                <Button variant="outline" size="sm" onClick={handleAddQual}><Plus className="w-3.5 h-3.5" /></Button>
               </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-3 gap-2 pt-2">
-            <input placeholder="Degree (MD)" value={degName} onChange={(e) => setDegName(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5" />
-            <input placeholder="Institution" value={degInst} onChange={(e) => setDegInst(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5" />
-            <div className="flex gap-1">
-              <input type="number" value={degYear} onChange={(e) => setDegYear(Number(e.target.value))} className="w-16 border border-slate-300 rounded-lg px-2 py-1.5" />
-              <Button variant="outline" size="sm" onClick={handleAddQual}><Plus className="w-3.5 h-3.5" /></Button>
             </div>
-          </div>
+          )}
         </Card>
       </div>
     </div>

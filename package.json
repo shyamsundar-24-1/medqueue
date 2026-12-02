@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "tsx tests/runner.ts",
+    "test:unit": "tsx tests/unit-smoke.tsx",
     "lint": "oxlint",
     "preview": "vite preview"
   },

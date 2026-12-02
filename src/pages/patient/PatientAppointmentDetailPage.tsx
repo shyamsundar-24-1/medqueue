@@ -3,7 +3,6 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
-import { TriageNoticeBanner } from '../../components/domain/TriageNoticeBanner';
 import { fetchAppointmentDetailById, cancelAppointment } from '../../services/bookingService';
 import {
   fetchAppointmentPayments,
@@ -173,9 +172,9 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
     ? `${apt.practitioners.title || 'Dr.'} ${apt.practitioners.profiles?.first_name || ''} ${apt.practitioners.profiles?.last_name || ''}`
     : 'Consultant Doctor';
 
-  const clinicName = apt.clinics?.name || 'Indore Healthcare Center';
-  const clinicLocality = apt.clinics?.locality || 'Indore';
-  const clinicAddress = apt.clinics?.address_line1 || 'Vijay Nagar, Indore';
+  const clinicName = apt.clinics?.name || 'CareConnect Partner Clinic';
+  const clinicLocality = apt.clinics?.locality || 'Clinic Area';
+  const clinicAddress = apt.clinics?.address_line1 || 'Primary Clinic Address';
   const clinicPhone = apt.clinics?.phone || '+91 731 400 0000';
 
   return (
@@ -209,8 +208,6 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
             </div>
           </div>
         </div>
-
-        <TriageNoticeBanner compact />
 
         {/* Doctor & Clinic Details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -352,7 +349,7 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
 
         {/* Arrival & Queue Integrity Instructions */}
         <div className="space-y-2 text-xs text-slate-600">
-          <h4 className="font-bold text-slate-900">Instructions for Arrival at Indore Clinic:</h4>
+          <h4 className="font-bold text-slate-900">Instructions for Clinic Arrival:</h4>
           <ul className="list-disc pl-4 space-y-1 text-slate-600">
             <li>Please arrive 15 minutes before your scheduled slot at reception.</li>
             <li>Present this token number ({apt.token_number}) to the receptionist to confirm physical check-in.</li>
@@ -372,7 +369,7 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
             
             <p className="text-xs text-slate-600">
               Are you sure you want to cancel appointment <strong>#{apt.token_number}</strong>? 
-              This will safely release the slot capacity back to other patients in Indore.
+              This will safely release the slot capacity back to other patients.
             </p>
 
             <div className="space-y-1.5">

@@ -21,7 +21,6 @@ import {
   DollarSign, 
   AlertTriangle,
   Loader2,
-  Lock,
   ArrowRight
 } from 'lucide-react';
 
@@ -146,9 +145,11 @@ export const BookingEngineModal: React.FC<BookingEngineModalProps> = ({
       appointmentId: confirmedData.appointment_id,
       description: `Consultation: ${holdData?.doctor_name || doctor.first_name} (${confirmedData.appointment_reference})`,
       onVerifying: () => {
+        setPaymentError(null);
         setPaymentStatus('verifying');
       },
       onSuccess: (res) => {
+        setPaymentError(null);
         setVerifiedPaymentId(res.payment_id);
         setPaymentStatus('paid');
         setConfirmedData((prev) => prev ? { ...prev, payment_status: 'captured' } : prev);
@@ -353,13 +354,6 @@ export const BookingEngineModal: React.FC<BookingEngineModalProps> = ({
           </div>
 
           {/* Fair Queue Notice */}
-          <div className="p-2.5 bg-amber-50/70 border border-amber-200/80 rounded-lg text-[11px] text-amber-900 flex items-start gap-2">
-            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              <strong>Fair Queue Policy:</strong> Confirming reserves your appointment token. You can pay online securely via Razorpay in the next step. Token sequence honors arrival at the clinic.
-            </span>
-          </div>
-
           {/* Action Buttons */}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" size="sm" onClick={handleClose} disabled={step === 'confirming'}>
@@ -445,7 +439,7 @@ export const BookingEngineModal: React.FC<BookingEngineModalProps> = ({
             )}
           </div>
 
-          {paymentError && (
+          {paymentError && paymentStatus !== 'paid' && (
             <div className="max-w-sm mx-auto p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-left text-[11px]">
               <strong>Payment Error:</strong> {paymentError}
             </div>

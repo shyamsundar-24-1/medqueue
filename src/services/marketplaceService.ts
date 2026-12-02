@@ -55,7 +55,7 @@ export interface DoctorSearchParams {
   availableAfterHours?: boolean;
   minExperience?: number;
   maxFeePaise?: number;
-  category?: 'regular' | 'priority' | 'after_hours';
+  category?: 'regular' | 'priority_reserved' | 'sunday_holiday' | 'after_hours';
   page?: number;
   pageSize?: number;
 }
@@ -205,11 +205,13 @@ export async function fetchDoctorDetailById(doctorId: string): Promise<DoctorDet
           city,
           phone,
           open_sunday,
-          open_after_hours
+          open_after_hours,
+          is_verified
         )
       `)
       .eq('practitioner_id', doctorId)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .eq('invitation_status', 'accepted');
 
     // 5. Fetch rules and slots
     const { data: rules } = await supabase
@@ -228,6 +230,13 @@ export async function fetchDoctorDetailById(doctorId: string): Promise<DoctorDet
       .limit(40);
 
     const profile: any = doc.profiles;
+    const verifiedClinics = (clinicData || []).filter(
+      (c: any) => Boolean(c.clinics) && c.clinics.is_verified === true
+    );
+    const verifiedClinicIds = new Set(verifiedClinics.map((c: any) => c.clinics.id));
+    const verifiedSlots = (slots || []).filter((s) => verifiedClinicIds.has(s.clinic_id));
+    const verifiedRules = (rules || []).filter((r) => verifiedClinicIds.has(r.clinic_id));
+
     const formattedDoctor: DoctorSearchResult = {
       doctor_id: doc.id,
       user_id: doc.user_id,
@@ -237,21 +246,24 @@ export async function fetchDoctorDetailById(doctorId: string): Promise<DoctorDet
       avatar_url: profile?.avatar_url || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=300',
       registration_number: doc.registration_number,
       experience_years: doc.experience_years,
-      bio: doc.bio || 'Consultant Specialist practicing in Indore.',
+      bio: doc.bio || 'Verified Consultant Specialist.',
       consultation_duration_minutes: doc.consultation_duration_minutes,
       regular_fee_paise: doc.regular_fee_paise,
       priority_fee_paise: doc.priority_fee_paise,
       offers_sunday: doc.offers_sunday,
       offers_after_hours: doc.offers_after_hours,
       is_verified: doc.is_verified,
-      specialties: (specData || []).map((s: any) => ({
-        id: s.specialties.id,
-        name: s.specialties.name,
-        slug: s.specialties.slug,
-        is_primary: s.is_primary,
-      })),
+      specialties: (specData || [])
+        .filter((s: any) => Boolean(s.specialties))
+        .map((s: any) => ({
+          id: s.specialties.id,
+          name: s.specialties.name,
+          slug: s.specialties.slug,
+          is_primary: s.is_primary,
+        }))
+        .sort((a, b) => Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary))),
       qualifications: qualData || [],
-      clinics: (clinicData || []).map((c: any) => ({
+      clinics: verifiedClinics.map((c: any) => ({
         id: c.clinics.id,
         name: c.clinics.name,
         slug: c.clinics.slug,
@@ -264,16 +276,16 @@ export async function fetchDoctorDetailById(doctorId: string): Promise<DoctorDet
         regular_capacity: c.regular_capacity_per_day,
         priority_capacity: c.priority_capacity_per_day,
       })),
-      available_regular_slots_count: (slots || []).filter(s => s.tier === 'regular').length,
-      available_priority_slots_count: (slots || []).filter(s => s.tier === 'priority_reserved').length,
-      next_available_slot_utc: slots && slots[0] ? slots[0].slot_start_utc : null,
+      available_regular_slots_count: verifiedSlots.filter(s => s.tier === 'regular').length,
+      available_priority_slots_count: verifiedSlots.filter(s => s.tier === 'priority_reserved').length,
+      next_available_slot_utc: verifiedSlots[0] ? verifiedSlots[0].slot_start_utc : null,
       total_count: 1,
     };
 
     return {
       doctor: formattedDoctor,
-      availabilityRules: rules || [],
-      upcomingSlots: (slots || []).map(s => ({
+      availabilityRules: verifiedRules,
+      upcomingSlots: verifiedSlots.map(s => ({
         id: s.id,
         slot_start_utc: s.slot_start_utc,
         slot_end_utc: s.slot_end_utc,

@@ -62,7 +62,7 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Wireframe Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
@@ -99,7 +99,7 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
         <Card className="p-4">
           <p className="text-xs text-slate-500 font-medium">Total bookings</p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1">{appointments.length}</p>
-          <p className="text-[11px] text-slate-500 mt-1">Across Indore clinics</p>
+          <p className="text-[11px] text-slate-500 mt-1">Across verified clinics</p>
         </Card>
       </div>
 

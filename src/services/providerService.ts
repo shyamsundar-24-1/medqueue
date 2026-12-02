@@ -57,10 +57,6 @@ export interface ProviderAppointmentItem {
   cancellation_reason?: string | null;
 }
 
-export interface ClinicOperatingHours {
-  [day: string]: { open: string; close: string; closed: boolean };
-}
-
 /**
  * 1. Fetch full Doctor Workspace (practitioner, profile, specialties, qualifications, clinics)
  */
@@ -76,7 +72,7 @@ export async function fetchDoctorWorkspace(userId: string) {
         id, clinic_id, regular_capacity_per_day, priority_capacity_per_day,
         regular_fee_override_paise, priority_fee_override_paise,
         is_active, invitation_status, permissions,
-        clinics (id, name, locality, address_line1, phone, is_verified)
+        clinics (id, owner_id, name, locality, address_line1, phone, is_verified, staff_invite_code)
       )
     `)
     .eq('user_id', userId)
@@ -98,6 +94,11 @@ export async function createPractitionerProfile(params: {
   bio: string;
   regularFeePaise: number;
   priorityFeePaise: number;
+  offersSunday?: boolean;
+  offersAfterHours?: boolean;
+  avatarUrl?: string;
+  specialtyIds?: string[];
+  qualifications?: { degreeName: string; institution: string; passingYear: number }[];
 }) {
   const { data, error } = await supabase
     .from('practitioners')
@@ -111,13 +112,67 @@ export async function createPractitionerProfile(params: {
       bio: params.bio,
       regular_fee_paise: params.regularFeePaise,
       priority_fee_paise: params.priorityFeePaise,
+      offers_sunday: Boolean(params.offersSunday),
+      offers_after_hours: Boolean(params.offersAfterHours),
       is_verified: false,
       verification_status: 'submitted',
     })
     .select('*')
     .single();
 
-  return { data, error: error?.message || null };
+  if (error || !data) {
+    return { data, error: error?.message || 'Could not create practitioner profile.' };
+  }
+
+  if (params.avatarUrl && params.avatarUrl.trim()) {
+    const { error: avatarErr } = await supabase
+      .from('profiles')
+      .update({
+        avatar_url: params.avatarUrl.trim(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', params.userId);
+    if (avatarErr) {
+      return { data, error: avatarErr.message };
+    }
+  }
+
+  const uniqueSpecIds = Array.from(new Set((params.specialtyIds || []).filter(Boolean)));
+  if (uniqueSpecIds.length > 0) {
+    const { error: specErr } = await supabase
+      .from('practitioner_specialties')
+      .upsert(
+        uniqueSpecIds.map((specialtyId, index) => ({
+          practitioner_id: data.id,
+          specialty_id: specialtyId,
+          is_primary: index === 0,
+        }))
+      );
+    if (specErr) {
+      return { data, error: specErr.message };
+    }
+  }
+
+  const validQuals = (params.qualifications || []).filter(
+    (q) => q.degreeName.trim() && q.institution.trim()
+  );
+  if (validQuals.length > 0) {
+    const { error: qualErr } = await supabase
+      .from('qualifications')
+      .insert(
+        validQuals.map((q) => ({
+          practitioner_id: data.id,
+          degree_name: q.degreeName.trim(),
+          institution: q.institution.trim(),
+          passing_year: Number(q.passingYear) || new Date().getFullYear(),
+        }))
+      );
+    if (qualErr) {
+      return { data, error: qualErr.message };
+    }
+  }
+
+  return { data, error: null };
 }
 
 export async function updateDoctorProfile(
@@ -139,14 +194,21 @@ export async function updateDoctorProfile(
     submitForReview?: boolean;
   }
 ) {
-  if (updates.first_name || updates.last_name || updates.phone || updates.avatar_url) {
+  if (
+    updates.first_name !== undefined ||
+    updates.last_name !== undefined ||
+    updates.phone !== undefined ||
+    updates.avatar_url !== undefined
+  ) {
     const { error: profErr } = await supabase
       .from('profiles')
       .update({
         ...(updates.first_name ? { first_name: updates.first_name } : {}),
         ...(updates.last_name ? { last_name: updates.last_name } : {}),
         ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
-        ...(updates.avatar_url !== undefined ? { avatar_url: updates.avatar_url } : {}),
+        ...(updates.avatar_url !== undefined
+          ? { avatar_url: updates.avatar_url.trim() || null }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('id', userId);
@@ -237,6 +299,12 @@ export async function createAvailabilityRule(rule: Omit<AvailabilityRuleItem, 'i
 }
 
 export async function deleteAvailabilityRule(ruleId: string) {
+  const { error: rpcErr } = await supabase.rpc('delete_availability_rule_and_unbooked_slots', {
+    p_rule_id: ruleId,
+  });
+  if (!rpcErr) {
+    return { error: null };
+  }
   const { error } = await supabase.from('availability_rules').delete().eq('id', ruleId);
   return { error: error?.message || null };
 }
@@ -365,118 +433,8 @@ export async function updateAppointmentProgress(
 }
 
 /**
- * 4. Clinic Workspace, Profile, Associations & Staff
+ * 4. Doctor Practice Clinic Setup & Invitations
  */
-export async function fetchClinicWorkspace(ownerUserId: string) {
-  const { data: clinics, error } = await supabase
-    .from('clinics')
-    .select(`
-      *,
-      practitioner_clinics (
-        id, practitioner_id, regular_capacity_per_day, priority_capacity_per_day,
-        is_active, invitation_status, permissions,
-        practitioners (
-          id, title, registration_number, experience_years, regular_fee_paise, priority_fee_paise, is_verified,
-          profiles:user_id (first_name, last_name, avatar_url)
-        )
-      ),
-      clinic_members (
-        id, user_id, clinic_role, is_active, created_at,
-        profiles:user_id (first_name, last_name, email, phone)
-      )
-    `)
-    .eq('owner_id', ownerUserId);
-
-  if (error) return { data: [], error: error.message };
-  return { data: clinics || [], error: null };
-}
-
-export async function createClinicProfile(params: {
-  ownerId: string;
-  name: string;
-  locality: string;
-  addressLine1: string;
-  phone: string;
-  email?: string;
-  description?: string;
-}) {
-  const slug = `${params.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
-  const { data, error } = await supabase
-    .from('clinics')
-    .insert({
-      owner_id: params.ownerId,
-      name: params.name,
-      slug,
-      locality: params.locality,
-      address_line1: params.addressLine1,
-      phone: params.phone,
-      email: params.email || null,
-      description: params.description || null,
-      is_verified: false,
-      verification_status: 'submitted',
-    })
-    .select('*')
-    .single();
-  return { data, error: error?.message || null };
-}
-
-export async function updateClinicProfile(
-  clinicId: string,
-  updates: {
-    name?: string;
-    description?: string;
-    address_line1?: string;
-    locality?: string;
-    pincode?: string;
-    phone?: string;
-    email?: string;
-    open_sunday?: boolean;
-    open_after_hours?: boolean;
-    operating_hours?: ClinicOperatingHours;
-  }
-) {
-  const { error } = await supabase
-    .from('clinics')
-    .update({ ...updates, updated_at: new Date().toISOString() })
-    .eq('id', clinicId);
-  return { error: error?.message || null };
-}
-
-export async function searchAvailablePractitionersForClinic() {
-  const { data } = await supabase
-    .from('practitioners')
-    .select('id, title, registration_number, experience_years, profiles:user_id (first_name, last_name)')
-    .eq('is_verified', true)
-    .limit(50);
-  return data || [];
-}
-
-export async function inviteDoctorToClinic(params: {
-  clinicId: string;
-  practitionerId: string;
-  invitedBy: string;
-  regularCapacity: number;
-  priorityCapacity: number;
-}) {
-  const { data, error } = await supabase
-    .from('practitioner_clinics')
-    .upsert(
-      {
-        clinic_id: params.clinicId,
-        practitioner_id: params.practitionerId,
-        invited_by: params.invitedBy,
-        regular_capacity_per_day: params.regularCapacity,
-        priority_capacity_per_day: params.priorityCapacity,
-        invitation_status: 'pending',
-        is_active: true,
-      },
-      { onConflict: 'practitioner_id,clinic_id' }
-    )
-    .select('*')
-    .single();
-  return { data, error: error?.message || null };
-}
-
 export async function respondToClinicInvitation(
   associationId: string,
   status: 'accepted' | 'rejected' | 'removed'
@@ -491,54 +449,535 @@ export async function respondToClinicInvitation(
   return { error: error?.message || null };
 }
 
-export async function updateDoctorClinicCapacity(
-  associationId: string,
-  regularCapacity: number,
-  priorityCapacity: number,
-  permissions?: Record<string, boolean>
-) {
-  const payload: Record<string, any> = {
-    regular_capacity_per_day: regularCapacity,
-    priority_capacity_per_day: priorityCapacity,
-  };
-  if (permissions) payload.permissions = permissions;
+export interface SystemClinicItem {
+  id: string;
+  owner_id: string | null;
+  name: string;
+  locality: string;
+  address_line1: string;
+  phone: string | null;
+}
 
+export interface ClinicJoinRequestItem {
+  id: string;
+  clinic_id: string;
+  clinic_name: string;
+  clinic_locality: string;
+  practitioner_id: string;
+  doctor_name: string;
+  registration_number: string;
+  registration_council: string;
+  doctor_email: string;
+  created_at: string;
+}
+
+export async function fetchAllSystemClinics(): Promise<SystemClinicItem[]> {
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('list_clinics_for_doctor_linking');
+  if (!rpcErr && Array.isArray(rpcData)) {
+    return rpcData as SystemClinicItem[];
+  }
+  const { data } = await supabase
+    .from('clinics')
+    .select('id, owner_id, name, locality, address_line1, phone')
+    .order('name', { ascending: true });
+  return (data || []) as SystemClinicItem[];
+}
+
+export async function linkExistingClinicToDoctor(
+  practitionerId: string,
+  clinicId: string
+): Promise<{ data: SystemClinicItem | null; status?: 'accepted' | 'pending'; error: string | null }> {
+  const { data: rpcRes, error: rpcErr } = await supabase.rpc('request_or_link_clinic', {
+    p_practitioner_id: practitionerId,
+    p_clinic_id: clinicId,
+  });
+
+  if (rpcErr) {
+    return { data: null, error: rpcErr.message };
+  }
+
+  const { data: clinic } = await supabase
+    .from('clinics')
+    .select('id, owner_id, name, locality, address_line1, phone')
+    .eq('id', clinicId)
+    .single();
+
+  return {
+    data: (clinic || { id: clinicId, name: rpcRes?.clinic_name || 'Clinic' }) as SystemClinicItem,
+    status: rpcRes?.status === 'accepted' ? 'accepted' : 'pending',
+    error: null,
+  };
+}
+
+export async function fetchOwnedClinicJoinRequests(
+  ownerUserId: string
+): Promise<ClinicJoinRequestItem[]> {
+  const { data: ownedClinics } = await supabase
+    .from('clinics')
+    .select('id, name, locality')
+    .eq('owner_id', ownerUserId);
+
+  if (!ownedClinics || ownedClinics.length === 0) return [];
+  const clinicIds = ownedClinics.map((c: any) => c.id);
+  const clinicMap = new Map<string, any>(ownedClinics.map((c: any) => [c.id, c]));
+
+  const { data } = await supabase
+    .from('practitioner_clinics')
+    .select(
+      `
+      id, clinic_id, practitioner_id, created_at,
+      practitioners:practitioner_id (
+        title, registration_number, registration_council,
+        profiles:user_id (first_name, last_name, email)
+      )
+    `
+    )
+    .in('clinic_id', clinicIds)
+    .eq('invitation_status', 'pending')
+    .order('created_at', { ascending: false });
+
+  return (data || []).map((row: any) => {
+    const clinic = clinicMap.get(row.clinic_id);
+    const doc = row.practitioners;
+    const prof = doc?.profiles;
+    return {
+      id: row.id,
+      clinic_id: row.clinic_id,
+      clinic_name: clinic?.name || 'Clinic',
+      clinic_locality: clinic?.locality || '',
+      practitioner_id: row.practitioner_id,
+      doctor_name: `${doc?.title || 'Dr.'} ${prof?.first_name || ''} ${prof?.last_name || ''}`.trim(),
+      registration_number: doc?.registration_number || '',
+      registration_council: doc?.registration_council || '',
+      doctor_email: prof?.email || '',
+      created_at: row.created_at,
+    };
+  });
+}
+
+export async function reviewClinicJoinRequest(
+  associationId: string,
+  decision: 'accepted' | 'rejected'
+) {
+  const { data, error } = await supabase.rpc('review_clinic_join_request', {
+    p_association_id: associationId,
+    p_decision: decision,
+  });
+  return { data, error: error?.message || null };
+}
+
+export interface OwnedClinicDoctorItem {
+  association_id: string;
+  practitioner_id: string;
+  user_id: string;
+  doctor_name: string;
+  registration_number: string;
+  registration_council: string;
+  email: string;
+  phone: string | null;
+  invitation_status: 'pending' | 'accepted' | 'rejected' | 'removed';
+  is_owner: boolean;
+}
+
+export interface OwnedClinicStaffItem {
+  member_id: string;
+  user_id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  clinic_role: string;
+  approval_status: 'pending' | 'accepted' | 'rejected' | 'removed';
+  is_active: boolean;
+}
+
+export interface OwnedClinicManagementItem {
+  id: string;
+  name: string;
+  locality: string;
+  address_line1: string;
+  phone: string | null;
+  staff_invite_code: string | null;
+  is_verified: boolean;
+  verification_status: string;
+  doctors: OwnedClinicDoctorItem[];
+  staff: OwnedClinicStaffItem[];
+}
+
+export async function fetchOwnedClinicsManagement(
+  ownerUserId: string
+): Promise<{ data: OwnedClinicManagementItem[]; error: string | null }> {
+  const { data: clinics, error: clinicsErr } = await supabase
+    .from('clinics')
+    .select('id, name, locality, address_line1, phone, staff_invite_code, is_verified, verification_status')
+    .eq('owner_id', ownerUserId)
+    .order('name', { ascending: true });
+
+  if (clinicsErr) {
+    return { data: [], error: clinicsErr.message };
+  }
+  if (!clinics || clinics.length === 0) {
+    return { data: [], error: null };
+  }
+
+  const clinicIds = clinics.map((c: any) => c.id);
+  const [assocsRes, staffRes] = await Promise.all([
+    supabase
+      .from('practitioner_clinics')
+      .select(
+        `
+        id, clinic_id, practitioner_id, invitation_status,
+        practitioners:practitioner_id (
+          user_id, title, registration_number, registration_council,
+          profiles:user_id (first_name, last_name, email, phone)
+        )
+      `
+      )
+      .in('clinic_id', clinicIds)
+      .in('invitation_status', ['pending', 'accepted'])
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('clinic_members')
+      .select(
+        `
+        id, clinic_id, user_id, clinic_role, is_active, approval_status,
+        profiles:user_id (first_name, last_name, email, phone)
+      `
+      )
+      .in('clinic_id', clinicIds)
+      .eq('clinic_role', 'receptionist')
+      .in('approval_status', ['pending', 'accepted'])
+      .order('created_at', { ascending: true }),
+  ]);
+
+  if (assocsRes.error) {
+    return { data: [], error: assocsRes.error.message };
+  }
+  const assocs = assocsRes.data;
+  const staffRows = staffRes.data || [];
+
+  const docsByClinic = new Map<string, OwnedClinicDoctorItem[]>();
+  (assocs || []).forEach((row: any) => {
+    const doc = row.practitioners;
+    const prof = doc?.profiles;
+    const list = docsByClinic.get(row.clinic_id) || [];
+    list.push({
+      association_id: row.id,
+      practitioner_id: row.practitioner_id,
+      user_id: doc?.user_id || '',
+      doctor_name: `${doc?.title || 'Dr.'} ${prof?.first_name || ''} ${prof?.last_name || ''}`.trim(),
+      registration_number: doc?.registration_number || '',
+      registration_council: doc?.registration_council || '',
+      email: prof?.email || '',
+      phone: prof?.phone || null,
+      invitation_status: row.invitation_status,
+      is_owner: doc?.user_id === ownerUserId,
+    });
+    docsByClinic.set(row.clinic_id, list);
+  });
+
+  const staffByClinic = new Map<string, OwnedClinicStaffItem[]>();
+  staffRows.forEach((row: any) => {
+    const prof = row.profiles;
+    const list = staffByClinic.get(row.clinic_id) || [];
+    list.push({
+      member_id: row.id,
+      user_id: row.user_id,
+      name: `${prof?.first_name || ''} ${prof?.last_name || ''}`.trim() || prof?.email || 'Receptionist',
+      email: prof?.email || '',
+      phone: prof?.phone || null,
+      clinic_role: row.clinic_role,
+      approval_status: row.approval_status || (row.is_active ? 'accepted' : 'pending'),
+      is_active: Boolean(row.is_active),
+    });
+    staffByClinic.set(row.clinic_id, list);
+  });
+
+  const result: OwnedClinicManagementItem[] = clinics.map((c: any) => ({
+    id: c.id,
+    name: c.name,
+    locality: c.locality,
+    address_line1: c.address_line1,
+    phone: c.phone,
+    staff_invite_code: c.staff_invite_code,
+    is_verified: Boolean(c.is_verified),
+    verification_status: c.verification_status,
+    doctors: docsByClinic.get(c.id) || [],
+    staff: staffByClinic.get(c.id) || [],
+  }));
+
+  return { data: result, error: null };
+}
+
+export async function reviewClinicStaffRequest(
+  memberId: string,
+  decision: 'accepted' | 'rejected' | 'removed'
+) {
+  const { data, error } = await supabase.rpc('review_clinic_staff_request', {
+    p_member_id: memberId,
+    p_decision: decision,
+  });
+  return { data, error: error?.message || null };
+}
+
+export async function removeDoctorFromOwnedClinic(associationId: string) {
   const { error } = await supabase
     .from('practitioner_clinics')
-    .update(payload)
+    .update({
+      invitation_status: 'removed',
+      is_active: false,
+    })
     .eq('id', associationId);
   return { error: error?.message || null };
 }
 
-export async function addClinicStaffByEmail(clinicId: string, email: string, clinicRole: string) {
-  const { data: prof, error: profErr } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('email', email.trim().toLowerCase())
-    .maybeSingle();
-
-  if (profErr || !prof) {
-    return { error: 'No registered CareConnect user found with that email address.' };
-  }
-
-  const { error } = await supabase
-    .from('clinic_members')
-    .upsert(
-      {
-        clinic_id: clinicId,
-        user_id: prof.id,
-        clinic_role: clinicRole,
-        is_active: true,
-      },
-      { onConflict: 'clinic_id,user_id' }
-    );
-  return { error: error?.message || null };
+export interface VisitingClinicItem {
+  association_id: string;
+  clinic_id: string;
+  name: string;
+  locality: string;
+  address_line1: string;
+  phone: string | null;
+  invitation_status: 'pending' | 'accepted' | 'rejected' | 'removed';
+  is_verified: boolean;
 }
 
-export async function toggleClinicStaffActive(memberId: string, isActive: boolean) {
-  const { error } = await supabase
+export async function fetchDoctorVisitingClinics(
+  practitionerId: string,
+  userId: string
+): Promise<VisitingClinicItem[]> {
+  const { data } = await supabase
+    .from('practitioner_clinics')
+    .select(
+      `
+      id, clinic_id, invitation_status,
+      clinics (id, owner_id, name, locality, address_line1, phone, is_verified)
+    `
+    )
+    .eq('practitioner_id', practitionerId)
+    .in('invitation_status', ['pending', 'accepted'])
+    .order('created_at', { ascending: false });
+
+  return (data || [])
+    .filter((row: any) => row.clinics && row.clinics.owner_id !== userId)
+    .map((row: any) => ({
+      association_id: row.id,
+      clinic_id: row.clinic_id,
+      name: row.clinics.name,
+      locality: row.clinics.locality,
+      address_line1: row.clinics.address_line1,
+      phone: row.clinics.phone,
+      invitation_status: row.invitation_status,
+      is_verified: Boolean(row.clinics.is_verified),
+    }));
+}
+
+export async function leaveVisitingClinic(associationId: string) {
+  return removeDoctorFromOwnedClinic(associationId);
+}
+
+export async function createAndLinkClinicForDoctor(params: {
+  userId: string;
+  practitionerId: string;
+  name: string;
+  locality: string;
+  addressLine1: string;
+  phone: string;
+  openSunday?: boolean;
+  openAfterHours?: boolean;
+}) {
+  const trimmedName = params.name.trim();
+  const trimmedLocality = params.locality.trim() || 'Vijay Nagar';
+
+  const { data: isDupRpc, error: dupErr } = await supabase.rpc('check_clinic_duplicate', {
+    p_name: trimmedName,
+    p_locality: trimmedLocality,
+  });
+
+  if (!dupErr && isDupRpc === true) {
+    return {
+      data: null,
+      error: `A clinic named "${trimmedName}" already exists in "${trimmedLocality}". Select a different locality or link the existing clinic once verified.`,
+    };
+  }
+
+  if (dupErr) {
+    const existingClinics = await fetchAllSystemClinics();
+    const duplicate = existingClinics.find(
+      (c) =>
+        (c.name || '').trim().toLowerCase() === trimmedName.toLowerCase() &&
+        (c.locality || '').trim().toLowerCase() === trimmedLocality.toLowerCase()
+    );
+    if (duplicate) {
+      return {
+        data: null,
+        error: `A clinic named "${duplicate.name}" already exists in "${duplicate.locality}". Select it from the existing clinic dropdown or enter a different locality.`,
+      };
+    }
+  }
+
+  const slug = `${trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+  const { data: clinic, error: clinicErr } = await supabase
+    .from('clinics')
+    .insert({
+      owner_id: params.userId,
+      name: trimmedName,
+      slug,
+      locality: trimmedLocality,
+      address_line1: params.addressLine1.trim(),
+      phone: params.phone.trim(),
+      open_sunday: Boolean(params.openSunday),
+      open_after_hours: Boolean(params.openAfterHours),
+      is_verified: false,
+      verification_status: 'submitted',
+    })
+    .select('*')
+    .single();
+
+  if (clinicErr || !clinic) {
+    return { data: null, error: clinicErr?.message || 'Failed to create clinic location.' };
+  }
+
+  const { error: linkErr } = await supabase.from('practitioner_clinics').insert({
+    practitioner_id: params.practitionerId,
+    clinic_id: clinic.id,
+    regular_capacity_per_day: 20,
+    priority_capacity_per_day: 5,
+    invitation_status: 'accepted',
+    is_active: true,
+  });
+
+  if (linkErr) {
+    return { data: null, error: linkErr.message };
+  }
+  return { data: clinic, error: null };
+}
+
+/**
+ * 5. Receptionist / Clinic Staff Linking & Workspace
+ */
+export async function joinClinicWithInviteCode(inviteCode: string) {
+  const { data, error } = await supabase.rpc('join_clinic_with_invite_code', {
+    p_invite_code: inviteCode.trim().toUpperCase(),
+  });
+  return {
+    data: data as { success: boolean; status?: 'pending' | 'accepted'; clinic_id: string; clinic_name: string } | null,
+    error: error?.message || null,
+  };
+}
+
+export async function fetchReceptionistWorkspace(userId: string, preferredClinicId?: string) {
+  const { data: memberships, error: memErr } = await supabase
     .from('clinic_members')
-    .update({ is_active: isActive })
-    .eq('id', memberId);
-  return { error: error?.message || null };
+    .select(`
+      id,
+      clinic_id,
+      clinic_role,
+      is_active,
+      approval_status,
+      clinics (id, name, locality, address_line1, city, phone, staff_invite_code, is_verified)
+    `)
+    .eq('user_id', userId)
+    .in('approval_status', ['pending', 'accepted'])
+    .order('created_at', { ascending: true });
+
+  if (memErr) {
+    return { data: null, pendingClinicName: null, pendingClinicNames: [] as string[], error: memErr.message };
+  }
+
+  const allRows = (memberships || []) as any[];
+  const activeRows = allRows.filter(
+    (m) => m.approval_status === 'accepted' && m.is_active && m.clinics
+  );
+  const pendingRows = allRows.filter((m) => m.approval_status === 'pending');
+  const pendingClinicNames = pendingRows.map((p) => p.clinics?.name || 'Pending Clinic');
+
+  if (activeRows.length === 0) {
+    return {
+      data: null,
+      pendingClinicName: pendingClinicNames[0] || null,
+      pendingClinicNames,
+      error: null,
+    };
+  }
+
+  const membership =
+    (preferredClinicId && activeRows.find((m) => m.clinic_id === preferredClinicId)) ||
+    activeRows[0];
+  const clinicId = membership.clinic_id;
+
+  // Fetch all doctors practicing at this clinic ONLY
+  const { data: docLinks, error: docErr } = await supabase
+    .from('practitioner_clinics')
+    .select(`
+      practitioner_id,
+      regular_capacity_per_day,
+      priority_capacity_per_day,
+      practitioners:practitioner_id (
+        id, user_id, title, registration_number, experience_years,
+        regular_fee_paise, priority_fee_paise, offers_sunday, offers_after_hours,
+        is_verified, verification_status,
+        profiles:user_id (first_name, last_name, email, phone),
+        practitioner_specialties (is_primary, specialties (name))
+      )
+    `)
+    .eq('clinic_id', clinicId)
+    .eq('is_active', true)
+    .eq('invitation_status', 'accepted');
+
+  if (docErr) {
+    return { data: null, error: docErr.message };
+  }
+
+  const doctors = (docLinks || [])
+    .map((row: any) => row.practitioners)
+    .filter(Boolean);
+  const doctorIds = doctors.map((d: any) => d.id);
+
+  let rules: AvailabilityRuleItem[] = [];
+  let exceptions: AvailabilityExceptionItem[] = [];
+  let slots: DoctorSlotItem[] = [];
+
+  if (doctorIds.length > 0) {
+    const [rulesRes, excRes, slotsRes] = await Promise.all([
+      supabase
+        .from('availability_rules')
+        .select('*')
+        .eq('clinic_id', clinicId)
+        .in('practitioner_id', doctorIds)
+        .order('day_of_week', { ascending: true }),
+      supabase
+        .from('availability_exceptions')
+        .select('*')
+        .in('practitioner_id', doctorIds)
+        .or(`clinic_id.eq.${clinicId},clinic_id.is.null`)
+        .order('exception_date', { ascending: true }),
+      supabase
+        .from('appointment_slots')
+        .select('*')
+        .eq('clinic_id', clinicId)
+        .in('practitioner_id', doctorIds)
+        .gte('slot_start_utc', new Date(Date.now() - 86400000).toISOString())
+        .order('slot_start_utc', { ascending: true })
+        .limit(200),
+    ]);
+
+    rules = (rulesRes.data || []) as AvailabilityRuleItem[];
+    exceptions = (excRes.data || []) as AvailabilityExceptionItem[];
+    slots = (slotsRes.data || []) as DoctorSlotItem[];
+  }
+
+  return {
+    data: {
+      clinic: membership.clinics,
+      activeClinics: activeRows.map((m) => m.clinics),
+      clinicRole: membership.clinic_role,
+      doctors,
+      rules,
+      exceptions,
+      slots,
+    },
+    pendingClinicName: pendingClinicNames[0] || null,
+    pendingClinicNames,
+    error: null,
+  };
 }

@@ -3,15 +3,14 @@ import { fetchDoctorDetailById, DoctorDetailData, DoctorSearchResult } from '../
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { TriageNoticeBanner } from '../../components/domain/TriageNoticeBanner';
-import { 
-  ShieldCheck, 
-  MapPin, 
-  Calendar, 
-  Clock, 
-  GraduationCap, 
-  Building2, 
-  Zap, 
+import {
+  ShieldCheck,
+  MapPin,
+  Calendar,
+  Clock,
+  GraduationCap,
+  Building2,
+  Zap,
   ArrowLeft,
   CalendarCheck,
   AlertCircle
@@ -20,14 +19,12 @@ import {
 interface DoctorProfilePageProps {
   doctorId: string;
   onBack: () => void;
-  onNavigateToClinic: (clinicId: string) => void;
   onBookSlot: (doctor: DoctorSearchResult, slot: any, clinic: any) => void;
 }
 
 export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
   doctorId,
   onBack,
-  onNavigateToClinic,
   onBookSlot,
 }) => {
   const [data, setData] = useState<DoctorDetailData | null>(null);
@@ -68,7 +65,7 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
         <AlertCircle className="w-12 h-12 text-slate-400 mx-auto" />
         <h2 className="text-lg font-bold text-slate-900">Doctor Profile Not Found</h2>
         <p className="text-xs text-slate-500">
-          This doctor may be currently unverified or the identifier is invalid in Indore registry.
+          This doctor may be currently unverified or the identifier is invalid in our registry.
         </p>
         <Button variant="outline" size="sm" onClick={onBack}>
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Doctor Directory
@@ -104,24 +101,30 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
   const currentDaySlots = slotsGroupedByDate[activeDate] || [];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="max-w-6xl mx-auto px-2 sm:px-4 py-2 space-y-4">
       {/* Back button */}
       <button
         onClick={onBack}
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
-        Back to Indore Doctor Directory
+        Back to Doctor Directory
       </button>
 
       {/* Main Doctor Bio Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start gap-6">
-          <img
-            src={doctor.avatar_url}
-            alt={doctor.first_name}
-            className="w-28 h-28 rounded-2xl object-cover border border-slate-200 shadow-xs"
-          />
+          {doctor.avatar_url ? (
+            <img
+              src={doctor.avatar_url}
+              alt={doctor.first_name}
+              className="w-28 h-28 rounded-2xl object-cover border border-slate-200 shadow-xs"
+            />
+          ) : (
+            <div className="w-28 h-28 rounded-2xl bg-teal-50 text-teal-800 border border-teal-200 flex items-center justify-center text-2xl font-bold shrink-0">
+              {(doctor.first_name?.[0] || 'D') + (doctor.last_name?.[0] || '')}
+            </div>
+          )}
 
           <div className="flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -131,14 +134,16 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
               {doctor.is_verified && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-50 text-teal-800 text-xs font-bold border border-teal-200">
                   <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-                  Indore Verified Specialist
+                  Verified Specialist
                 </span>
               )}
             </div>
 
             <div className="flex flex-wrap gap-2 text-xs">
               {doctor.specialties.map(s => (
-                <Badge key={s.id} variant="teal">{s.name}</Badge>
+                <Badge key={s.id} variant={s.is_primary ? 'teal' : 'slate'}>
+                  {s.name}
+                </Badge>
               ))}
               <Badge variant="navy">{doctor.experience_years} Years Experience</Badge>
               <Badge variant="slate">Reg: {doctor.registration_number}</Badge>
@@ -164,7 +169,7 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
         </div>
 
         {/* Consultation Pricing & Duration summary */}
-        <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div className="p-3 bg-teal-50/60 rounded-xl border border-teal-200/80">
             <span className="text-teal-800 font-semibold uppercase text-[10px] tracking-wider block">Regular Consultation</span>
             <p className="text-xl font-black text-slate-900 mt-1">₹{doctor.regular_fee_paise / 100}</p>
@@ -179,24 +184,37 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
             <p className="text-[11px] text-slate-500 mt-0.5">Separate capacity pool (fair queue enforced)</p>
           </div>
 
+          {doctor.offers_sunday && (
+            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80">
+              <span className="text-emerald-800 font-semibold uppercase text-[10px] tracking-wider block">Sunday &amp; Holiday Care</span>
+              <p className="text-xl font-black text-slate-900 mt-1">₹{(doctor.regular_fee_paise + 20000) / 100}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Dedicated weekend &amp; holiday OPD</p>
+            </div>
+          )}
+
+          {doctor.offers_after_hours && (
+            <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80">
+              <span className="text-amber-800 font-semibold uppercase text-[10px] tracking-wider block">After-Hours / Evening</span>
+              <p className="text-xl font-black text-slate-900 mt-1">₹{(doctor.regular_fee_paise + 30000) / 100}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Evening 7:00 PM – 10:00 PM slots</p>
+            </div>
+          )}
+
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
             <span className="text-slate-600 font-semibold uppercase text-[10px] tracking-wider block">Practicing Clinics</span>
             <p className="text-xl font-black text-slate-900 mt-1">{doctor.clinics.length} Centers</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Indore Municipal Region</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Verified Practice</p>
           </div>
         </div>
       </div>
-
-      <TriageNoticeBanner />
 
       {/* Associated Clinics Picker */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
         <div>
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <Building2 className="w-4 h-4 text-teal-600" />
-            Clinic Locations in Indore
+            Clinic Locations
           </h3>
-          <p className="text-xs text-slate-500">Select a clinic to view its specific slot availability and token caps</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -204,11 +222,10 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
             <div
               key={clinic.id}
               onClick={() => setSelectedClinicId(clinic.id)}
-              className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                selectedClinicId === clinic.id
-                  ? 'border-teal-600 bg-teal-50/40 shadow-xs'
-                  : 'border-slate-200 bg-white hover:bg-slate-50'
-              }`}
+              className={`p-4 rounded-xl border cursor-pointer transition-all ${selectedClinicId === clinic.id
+                ? 'border-teal-600 bg-teal-50/40 shadow-xs'
+                : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
             >
               <div className="flex justify-between items-start">
                 <div>
@@ -223,16 +240,6 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
                   {clinic.locality}
                 </Badge>
               </div>
-
-              <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                <span className="text-slate-600">Daily Cap: {clinic.regular_capacity} Reg + {clinic.priority_capacity} Prio</span>
-                <button
-                  onClick={(e) => { e.stopPropagation(); onNavigateToClinic(clinic.id); }}
-                  className="text-teal-700 font-semibold hover:underline"
-                >
-                  View Clinic Profile →
-                </button>
-              </div>
             </div>
           ))}
         </div>
@@ -244,11 +251,8 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
           <div>
             <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
               <CalendarCheck className="w-4 h-4 text-teal-600" />
-              Available Appointment Slots (Asia/Kolkata IST)
+              Available Appointment Slots
             </h3>
-            <p className="text-xs text-slate-500">
-              Slots query real capacity tables. Paid tokens never overtake checked-in patients.
-            </p>
           </div>
 
           {/* Tier filter */}
@@ -294,11 +298,10 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
                 <button
                   key={dStr}
                   onClick={() => setSelectedDate(dStr)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                    activeDate === dStr
-                      ? 'bg-teal-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${activeDate === dStr
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
                 >
                   {dStr}
                   <span className="block text-[10px] font-normal opacity-90">
@@ -325,27 +328,33 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
                   const isPriority = slot.tier === 'priority_reserved';
                   const isSunday = slot.tier === 'sunday_holiday';
                   const isAfterHours = slot.tier === 'after_hours';
+                  const displayFeeInr = isPriority
+                    ? doctor.priority_fee_paise / 100
+                    : isSunday
+                    ? (doctor.regular_fee_paise + 20000) / 100
+                    : isAfterHours
+                    ? (doctor.regular_fee_paise + 30000) / 100
+                    : doctor.regular_fee_paise / 100;
 
                   return (
                     <button
                       key={slot.id}
                       onClick={() => onBookSlot(doctor, slot, primaryClinic)}
-                      className={`p-2.5 rounded-xl border text-center transition-all ${
-                        isPriority
-                          ? 'border-indigo-300 bg-indigo-50/50 hover:bg-indigo-100 text-indigo-950'
-                          : isSunday
+                      className={`p-2.5 rounded-xl border text-center transition-all ${isPriority
+                        ? 'border-indigo-300 bg-indigo-50/50 hover:bg-indigo-100 text-indigo-950'
+                        : isSunday
                           ? 'border-teal-300 bg-teal-50/50 hover:bg-teal-100 text-teal-950'
                           : isAfterHours
-                          ? 'border-amber-300 bg-amber-50/50 hover:bg-amber-100 text-amber-950'
-                          : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-teal-50/30 text-slate-800'
-                      }`}
+                            ? 'border-amber-300 bg-amber-50/50 hover:bg-amber-100 text-amber-950'
+                            : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-teal-50/30 text-slate-800'
+                        }`}
                     >
                       <span className="font-bold text-xs block">{startTime}</span>
                       <span className="text-[10px] font-medium opacity-80 block capitalize">
                         {slot.tier.replace('_', ' ')}
                       </span>
                       <span className="text-[10px] font-semibold text-teal-700 mt-0.5 block">
-                        ₹{isPriority ? doctor.priority_fee_paise / 100 : doctor.regular_fee_paise / 100}
+                        ₹{displayFeeInr}
                       </span>
                     </button>
                   );

@@ -1,7 +1,7 @@
-import React from 'react';
-import { Stethoscope, Calendar, Clock, Search, User, LogIn, LogOut } from 'lucide-react';
+import React, { useState } from 'react';
+import { Stethoscope, LogIn, Sun, Moon, Menu, X } from 'lucide-react';
 import { Button } from '../ui/Button';
-import { useAuth } from '../../app/RoleContext';
+import { useTheme } from '../../app/ThemeContext';
 
 interface PublicNavbarProps {
   currentPath: string;
@@ -10,94 +10,106 @@ interface PublicNavbarProps {
 }
 
 export const PublicNavbar: React.FC<PublicNavbarProps> = ({ currentPath, onNavigate, onOpenAuth }) => {
-  const { user, role, signOut } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const handleNav = (path: string) => {
+    setIsMobileMenuOpen(false);
+    onNavigate(path);
+  };
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div 
-          onClick={() => onNavigate('/')} 
-          className="flex items-center gap-2.5 cursor-pointer group"
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div
+          onClick={() => handleNav('/')}
+          className="flex items-center gap-2.5 cursor-pointer group shrink-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-sm group-hover:bg-teal-700 transition-colors">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-sm group-hover:bg-teal-700 transition-colors">
             <Stethoscope className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-xl font-bold text-slate-900 tracking-tight">CareConnect</span>
-              <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-                Indore
-              </span>
+              <span className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">CareConnect</span>
             </div>
-            <p className="text-[10px] text-slate-500 font-medium">Doctor Discovery & Queue Marketplace</p>
+            <p className="text-[10px] text-slate-500 font-medium">Doctor Discovery</p>
           </div>
         </div>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <button 
-            onClick={() => onNavigate('/doctors')} 
-            className={`hover:text-teal-600 transition-colors ${currentPath === '/doctors' ? 'text-teal-600 font-semibold' : ''}`}
-          >
-            Find Doctors
-          </button>
-          <button 
-            onClick={() => onNavigate('/doctors?filter=sunday')} 
-            className="flex items-center gap-1.5 hover:text-teal-600 transition-colors"
-          >
-            <Calendar className="w-3.5 h-3.5 text-teal-600" />
-            Sunday / Holiday Care
-          </button>
-          <button 
-            onClick={() => onNavigate('/doctors?filter=after-hours')} 
-            className="flex items-center gap-1.5 hover:text-teal-600 transition-colors"
-          >
-            <Clock className="w-3.5 h-3.5 text-indigo-600" />
-            Late Evenings
-          </button>
-        </nav>
+        <p className="hidden lg:inline-flex items-center px-4 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-sm font-semibold text-teal-800 tracking-tight">
+          Skip long queues &amp; <span className="text-teal-600 ml-1">book doctors on demand</span>
+        </p>
 
-        <div className="flex items-center gap-3">
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={() => onNavigate('/doctors')}
-            className="hidden sm:inline-flex"
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5" />
-            Search Specialists
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <div className="hidden md:flex items-center gap-2">
+            <Button
+              variant={currentPath === '/for-doctors' ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => handleNav('/for-doctors')}
+            >
+              For Doctors
+            </Button>
+            <Button
+              variant={currentPath === '/staff-join' ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => handleNav('/staff-join')}
+            >
+              Staff Join
+            </Button>
+          </div>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onOpenAuth}
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span className="sm:hidden">Sign In</span>
+            <span className="hidden sm:inline">Sign In / Register</span>
           </Button>
 
-          {user ? (
-            <div className="flex items-center gap-2">
-              <Button 
-                variant="primary" 
-                size="sm" 
-                onClick={() => onNavigate('/portal')}
-              >
-                <User className="w-3.5 h-3.5" />
-                My Portal ({role.replace('_', ' ')})
-              </Button>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => signOut()}
-                title="Sign Out"
-              >
-                <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              </Button>
-            </div>
-          ) : (
-            <Button 
-              variant="primary" 
-              size="sm" 
-              onClick={onOpenAuth}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              Sign In / Register
-            </Button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            aria-label="Toggle navigation menu"
+            className="md:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Compact Mobile Menu */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
+          <Button
+            variant={currentPath === '/for-doctors' ? 'secondary' : 'outline'}
+            size="sm"
+            fullWidth
+            onClick={() => handleNav('/for-doctors')}
+          >
+            For Doctors
+          </Button>
+          <Button
+            variant={currentPath === '/staff-join' ? 'secondary' : 'outline'}
+            size="sm"
+            fullWidth
+            onClick={() => handleNav('/staff-join')}
+          >
+            Staff Join
+          </Button>
+        </div>
+      )}
     </header>
   );
 };

@@ -214,7 +214,7 @@ export async function launchRazorpayCheckout(params: {
     key: orderData.key_id, // Public Key ID only
     amount: orderData.amount_paise,
     currency: orderData.currency,
-    name: 'CareConnect Indore',
+    name: 'CareConnect',
     description: params.description,
     order_id: orderData.order_id,
     prefill: orderData.prefill,
