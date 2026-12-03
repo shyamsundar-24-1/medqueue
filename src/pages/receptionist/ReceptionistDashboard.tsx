@@ -30,6 +30,7 @@ import {
   AlertCircle,
   Stethoscope,
   Search,
+  Phone,
 } from 'lucide-react';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -213,10 +214,12 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
         !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
     )
   );
-  const upcomingApts = doctorApts.filter(
-    (a) =>
-      toIstDate(a.scheduled_start_utc) > todayIst &&
-      !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+  const upcomingApts = sortQueueAppointments(
+    doctorApts.filter(
+      (a) =>
+        toIstDate(a.scheduled_start_utc) > todayIst &&
+        !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+    )
   );
   const completedApts = doctorApts.filter((a) => a.appointment_status === 'completed');
   const cancelledApts = doctorApts.filter((a) =>
@@ -383,6 +386,15 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                       minute: '2-digit',
                     })}
                   </span>
+                  {spotlightApt.patient_phone && (
+                    <a
+                      href={`tel:${spotlightApt.patient_phone}`}
+                      className="inline-flex items-center gap-1 ml-2 text-xs font-semibold text-teal-700 hover:underline"
+                    >
+                      <Phone className="w-3 h-3" />
+                      {spotlightApt.patient_phone}
+                    </a>
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -480,7 +492,7 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                             variant={apt.tier === 'priority_reserved' ? 'navy' : apt.tier === 'sunday_holiday' ? 'amber' : 'teal'}
                             size="sm"
                           >
-                            {apt.tier.replace('_', ' ')}
+                            {apt.tier === 'priority_reserved' ? '⚡ Priority (Adjust First)' : apt.tier.replace('_', ' ')}
                           </Badge>
                           <StatusIndicator status={apt.appointment_status as any} />
                         </div>
@@ -490,6 +502,18 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                           <span>Ref: {apt.appointment_reference}</span>
                           <span>•</span>
                           <span>Pay: {apt.payment_status}</span>
+                          {apt.patient_phone && (
+                            <>
+                              <span>•</span>
+                              <a
+                                href={`tel:${apt.patient_phone}`}
+                                className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline"
+                              >
+                                <Phone className="w-3 h-3" />
+                                {apt.patient_phone}
+                              </a>
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>

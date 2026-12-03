@@ -11,11 +11,15 @@ const STATUS_RANK: Record<string, number> = {
   confirmed: 2,
 };
 
+const SLOT_WINDOW_MS = 30 * 60 * 1000;
+
 /**
- * Orders active same-day appointments so that:
+ * Orders active appointments consistently:
  * 1. Currently in-consultation patient stays first.
- * 2. Checked-in Priority Reserved patients are served ahead of checked-in Regular OPD patients.
- * 3. Scheduled (not yet checked in) patients follow, ordered by slot time then priority.
+ * 2. Checked-in patients: grouped by 30-min slot window; within the same window,
+ *    Priority Reserved patients go before Regular OPD (preventing far-future early arrivals
+ *    from starving earlier checked-in Regular patients).
+ * 3. Scheduled (confirmed, not yet arrived) patients: sorted by slot time, with Priority first at identical times.
  */
 export function sortQueueAppointments<T extends QueueSortableAppointment>(appointments: T[]): T[] {
   return [...appointments].sort((a, b) => {
@@ -23,14 +27,19 @@ export function sortQueueAppointments<T extends QueueSortableAppointment>(appoin
     const statusB = STATUS_RANK[b.appointment_status] ?? 3;
     if (statusA !== statusB) return statusA - statusB;
 
+    const timeA = new Date(a.scheduled_start_utc).getTime();
+    const timeB = new Date(b.scheduled_start_utc).getTime();
+
     if (statusA === 1) {
+      const windowA = Math.floor(timeA / SLOT_WINDOW_MS);
+      const windowB = Math.floor(timeB / SLOT_WINDOW_MS);
+      if (windowA !== windowB) return windowA - windowB;
+
       const prioA = a.tier === 'priority_reserved' ? 0 : 1;
       const prioB = b.tier === 'priority_reserved' ? 0 : 1;
       if (prioA !== prioB) return prioA - prioB;
     }
 
-    const timeA = new Date(a.scheduled_start_utc).getTime();
-    const timeB = new Date(b.scheduled_start_utc).getTime();
     if (timeA !== timeB) return timeA - timeB;
 
     if (statusA === 2) {

@@ -6,7 +6,7 @@ import {
   createAvailabilityRule,
   deleteAvailabilityRule,
   fetchAvailabilityExceptions,
-  createAvailabilityException,
+  blockFullDayLeave,
   deleteAvailabilityException,
   generateSlotsFromRules,
   fetchDoctorSlots,
@@ -247,19 +247,28 @@ export const DoctorAvailabilityPage: React.FC = () => {
   const handleAddLeave = async () => {
     if (!doctor) return;
     setFeedback(null);
-    const { error } = await createAvailabilityException({
-      practitioner_id: doctor.id,
-      clinic_id: clinicId || null,
-      exception_date: leaveDate,
-      start_time: null,
-      end_time: null,
-      is_available: false,
-      reason: leaveReason,
-    });
+    const { data, error } = await blockFullDayLeave(
+      doctor.id,
+      clinicId || null,
+      leaveDate,
+      leaveReason
+    );
     if (error) {
       setFeedback({ type: 'error', text: error });
     } else {
-      setFeedback({ type: 'success', text: `Leave / holiday added for ${leaveDate}.` });
+      const blockedCount = data?.blocked_slots_count ?? 0;
+      const bookedCount = data?.existing_booked_count ?? 0;
+      if (bookedCount > 0) {
+        setFeedback({
+          type: 'warning',
+          text: `Leave set for ${leaveDate} (${blockedCount} unbooked slot${blockedCount === 1 ? '' : 's'} blocked). Warning: ${bookedCount} patient appointment${bookedCount === 1 ? ' is' : 's are'} already booked on this day — please contact/reschedule them from Dashboard.`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: `Full day blocked for ${leaveDate} (${blockedCount} existing unbooked slot${blockedCount === 1 ? '' : 's'} blocked).`,
+        });
+      }
       await loadAll();
     }
   };

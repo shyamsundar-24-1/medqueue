@@ -18,6 +18,8 @@ export interface SlotHoldResponse {
   doctor_name: string;
   clinic_name: string;
   clinic_locality: string;
+  clinic_phone?: string | null;
+  reception_phone?: string | null;
   slot_start_utc: string;
   slot_end_utc: string;
   tier: 'regular' | 'priority_reserved' | 'sunday_holiday' | 'after_hours';
@@ -37,6 +39,8 @@ export interface AppointmentConfirmationResponse {
   doctor_name?: string;
   clinic_name?: string;
   clinic_locality?: string;
+  clinic_phone?: string | null;
+  reception_phone?: string | null;
   slot_start_utc?: string;
   slot_end_utc?: string;
   tier?: string;
@@ -331,5 +335,27 @@ export async function fetchAppointmentDetailById(appointmentId: string) {
   } catch (err) {
     console.error('Error fetching appointment detail:', err);
     return null;
+  }
+}
+
+export async function fetchClinicReceptionContact(clinicId: string): Promise<{
+  clinic_phone: string | null;
+  reception_phone: string | null;
+  reception_name: string | null;
+}> {
+  try {
+    const { data, error } = await supabase.rpc('get_clinic_reception_contact', {
+      p_clinic_id: clinicId,
+    });
+    if (error || !data) {
+      return { clinic_phone: null, reception_phone: null, reception_name: null };
+    }
+    return {
+      clinic_phone: data.clinic_phone || null,
+      reception_phone: data.reception_phone || null,
+      reception_name: data.reception_name || null,
+    };
+  } catch {
+    return { clinic_phone: null, reception_phone: null, reception_name: null };
   }
 }

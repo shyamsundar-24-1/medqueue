@@ -33,8 +33,8 @@ async function runTest(name: string, fn: () => void | Promise<void>) {
 async function main() {
   console.log('=== CARECONNECT OFFLINE UNIT & SMOKE TESTS ===\n');
 
-  // 1. Unit Test: Priority + OPD Queue Ordering
-  await runTest('1. Queue order puts in_consultation first, then checked-in Priority before Regular OPD, then confirmed', () => {
+  // 1. Unit Test: Priority + OPD Queue Ordering (30-min slot window + priority)
+  await runTest('1. Queue order puts in_consultation first, Priority before Regular in same slot window, prevents far-future jump', () => {
     const ordered = sortQueueAppointments([
       {
         id: 'reg-1',
@@ -51,11 +51,18 @@ async function main() {
         token_number: 'PRIO-001',
       },
       {
-        id: 'prio-2',
+        id: 'prio-same-win',
         appointment_status: 'checked_in',
         tier: 'priority_reserved',
-        scheduled_start_utc: '2026-12-03T05:00:00Z',
+        scheduled_start_utc: '2026-12-03T04:30:00Z',
         token_number: 'PRIO-002',
+      },
+      {
+        id: 'prio-later-win',
+        appointment_status: 'checked_in',
+        tier: 'priority_reserved',
+        scheduled_start_utc: '2026-12-03T06:30:00Z',
+        token_number: 'PRIO-003',
       },
       {
         id: 'active',
@@ -67,7 +74,7 @@ async function main() {
     ]);
     assert.deepEqual(
       ordered.map((a: any) => a.id),
-      ['active', 'prio-2', 'reg-1', 'conf-1']
+      ['active', 'prio-same-win', 'reg-1', 'prio-later-win', 'conf-1']
     );
   });
 

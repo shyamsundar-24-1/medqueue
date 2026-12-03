@@ -29,6 +29,7 @@ import {
   Lock,
   Search,
   Users,
+  Phone,
 } from 'lucide-react';
 
 interface DoctorDashboardProps {
@@ -204,10 +205,12 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
           !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
       )
     );
-    const upcomingApts = clinicScopedApts.filter(
-      (a) =>
-        toIstDate(a.scheduled_start_utc) > todayIst &&
-        !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+    const upcomingApts = sortQueueAppointments(
+      clinicScopedApts.filter(
+        (a) =>
+          toIstDate(a.scheduled_start_utc) > todayIst &&
+          !['completed', 'cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+      )
     );
     const completedApts = clinicScopedApts.filter((a) => a.appointment_status === 'completed');
     const cancelledApts = clinicScopedApts.filter((a) =>
@@ -430,6 +433,15 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
                     minute: '2-digit',
                   })}
                 </span>
+                {spotlightApt.patient_phone && (
+                  <a
+                    href={`tel:${spotlightApt.patient_phone}`}
+                    className="inline-flex items-center gap-1 ml-2 text-xs font-semibold text-teal-700 hover:underline"
+                  >
+                    <Phone className="w-3 h-3" />
+                    {spotlightApt.patient_phone}
+                  </a>
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -546,8 +558,24 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
                       </Badge>
                       <span className="font-mono text-[10px] text-slate-400">{apt.appointment_reference}</span>
                     </div>
-                    <p className="font-semibold text-slate-800">
-                      {apt.patient_name} • <span className="text-slate-500 font-normal">{apt.clinic_name}</span>
+                    <p className="font-semibold text-slate-800 flex items-center gap-2 flex-wrap">
+                      <span>
+                        {apt.patient_name} • <span className="text-slate-500 font-normal">{apt.clinic_name}</span>
+                      </span>
+                      {apt.patient_phone && (
+                        <a
+                          href={`tel:${apt.patient_phone}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:underline"
+                        >
+                          <Phone className="w-3 h-3" />
+                          {apt.patient_phone}
+                        </a>
+                      )}
+                      {apt.tier === 'priority_reserved' && (
+                        <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                          ⚡ Paid Priority — Handle First
+                        </span>
+                      )}
                     </p>
                     <p className="text-[11px] text-slate-500 flex items-center gap-1">
                       <Clock className="w-3 h-3" />

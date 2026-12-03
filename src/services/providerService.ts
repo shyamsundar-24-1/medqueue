@@ -44,6 +44,7 @@ export interface ProviderAppointmentItem {
   token_number: string;
   patient_id: string;
   patient_name: string;
+  patient_phone?: string | null;
   practitioner_id: string;
   doctor_name?: string;
   clinic_id: string;
@@ -327,6 +328,48 @@ export async function createAvailabilityException(exc: Omit<AvailabilityExceptio
   return { data, error: error?.message || null };
 }
 
+export async function blockFullDayLeave(
+  practitionerId: string,
+  clinicId: string | null,
+  exceptionDate: string,
+  reason?: string
+): Promise<{
+  data: { blocked_slots_count: number; existing_booked_count: number } | null;
+  error: string | null;
+}> {
+  const { data, error } = await supabase.rpc('block_full_day_leave', {
+    p_practitioner_id: practitionerId,
+    p_clinic_id: clinicId,
+    p_exception_date: exceptionDate,
+    p_reason: reason || 'Personal Leave / Holiday',
+  });
+
+  if (!error) {
+    return {
+      data: {
+        blocked_slots_count: Number(data?.blocked_slots_count || 0),
+        existing_booked_count: Number(data?.existing_booked_count || 0),
+      },
+      error: null,
+    };
+  }
+
+  // Fallback if migration 27 has not been run yet
+  const fallback = await createAvailabilityException({
+    practitioner_id: practitionerId,
+    clinic_id: clinicId,
+    exception_date: exceptionDate,
+    start_time: null,
+    end_time: null,
+    is_available: false,
+    reason: reason || 'Personal Leave / Holiday',
+  });
+  return {
+    data: fallback.error ? null : { blocked_slots_count: 0, existing_booked_count: 0 },
+    error: fallback.error,
+  };
+}
+
 export async function deleteAvailabilityException(exceptionId: string) {
   const { error } = await supabase.from('availability_exceptions').delete().eq('id', exceptionId);
   return { error: error?.message || null };
@@ -384,7 +427,7 @@ export async function fetchProviderAppointments(filter: {
       id, appointment_reference, token_number, patient_id, practitioner_id, clinic_id,
       scheduled_start_utc, scheduled_end_utc, appointment_status, payment_status, tier,
       chief_complaint, cancellation_reason,
-      profiles:patient_id (first_name, last_name),
+      profiles:patient_id (first_name, last_name, phone),
       clinics:clinic_id (name),
       practitioners:practitioner_id (title, profiles:user_id (first_name, last_name))
     `)
@@ -403,6 +446,7 @@ export async function fetchProviderAppointments(filter: {
     token_number: row.token_number,
     patient_id: row.patient_id,
     patient_name: row.profiles ? `${row.profiles.first_name} ${row.profiles.last_name}`.trim() : 'Patient',
+    patient_phone: row.profiles?.phone || null,
     practitioner_id: row.practitioner_id,
     doctor_name: row.practitioners
       ? `${row.practitioners.title || 'Dr.'} ${row.practitioners.profiles?.first_name || ''} ${row.practitioners.profiles?.last_name || ''}`.trim()

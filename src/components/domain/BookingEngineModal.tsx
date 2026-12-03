@@ -21,7 +21,8 @@ import {
   DollarSign, 
   AlertTriangle,
   Loader2,
-  ArrowRight
+  ArrowRight,
+  Phone
 } from 'lucide-react';
 
 interface BookingEngineModalProps {
@@ -413,6 +414,18 @@ export const BookingEngineModal: React.FC<BookingEngineModalProps> = ({
               <span className="text-slate-500">Consultation Center:</span>
               <span className="font-medium text-slate-800">{confirmedData.clinic_name || clinic.name}</span>
             </div>
+            {(confirmedData.reception_phone || confirmedData.clinic_phone || holdData?.reception_phone || holdData?.clinic_phone) && (
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Reception / Clinic Phone:</span>
+                <a
+                  href={`tel:${confirmedData.reception_phone || confirmedData.clinic_phone || holdData?.reception_phone || holdData?.clinic_phone}`}
+                  className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline"
+                >
+                  <Phone className="w-3 h-3" />
+                  {confirmedData.reception_phone || confirmedData.clinic_phone || holdData?.reception_phone || holdData?.clinic_phone}
+                </a>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-slate-500">Total Payable:</span>
               <span className="font-bold text-slate-900">

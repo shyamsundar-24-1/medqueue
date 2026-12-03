@@ -3,7 +3,7 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
-import { fetchAppointmentDetailById, cancelAppointment } from '../../services/bookingService';
+import { fetchAppointmentDetailById, cancelAppointment, fetchClinicReceptionContact } from '../../services/bookingService';
 import {
   fetchAppointmentPayments,
   launchRazorpayCheckout,
@@ -42,6 +42,11 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentRecordSummary[]>([]);
+  const [receptionContact, setReceptionContact] = useState<{
+    clinic_phone: string | null;
+    reception_phone: string | null;
+    reception_name: string | null;
+  } | null>(null);
   const [paymentActionState, setPaymentActionState] = useState<'idle' | 'processing' | 'verifying' | 'refunding'>('idle');
   const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
 
@@ -53,6 +58,10 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
     ]);
     setData(res);
     setPayments(payList);
+    if (res?.clinic_id) {
+      const contact = await fetchClinicReceptionContact(res.clinic_id);
+      setReceptionContact(contact);
+    }
     setIsLoading(false);
   };
 
@@ -225,7 +234,27 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               {clinicAddress}, {clinicLocality}
             </p>
-            <p className="text-slate-500 text-[11px]">Phone: {clinicPhone}</p>
+            <p className="text-slate-600 text-[11px] flex items-center gap-1.5 flex-wrap">
+              <Phone className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>Clinic:</span>
+              <a href={`tel:${clinicPhone}`} className="font-semibold text-teal-700 hover:underline">
+                {clinicPhone}
+              </a>
+              {receptionContact?.reception_phone && receptionContact.reception_phone !== clinicPhone && (
+                <>
+                  <span>•</span>
+                  <span>
+                    Reception{receptionContact.reception_name ? ` (${receptionContact.reception_name})` : ''}:
+                  </span>
+                  <a
+                    href={`tel:${receptionContact.reception_phone}`}
+                    className="font-semibold text-teal-700 hover:underline"
+                  >
+                    {receptionContact.reception_phone}
+                  </a>
+                </>
+              )}
+            </p>
           </div>
         </div>
 
