@@ -7,4 +7,10 @@ const nodeEnv = typeof globalThis !== 'undefined' ? (globalThis as any).process?
 const supabaseUrl = metaEnv?.VITE_SUPABASE_URL || nodeEnv?.VITE_SUPABASE_URL || 'https://syuqjwowzhcrifmcsjaq.supabase.co';
 const supabaseAnonKey = metaEnv?.VITE_SUPABASE_ANON_KEY || nodeEnv?.VITE_SUPABASE_ANON_KEY || 'sb_publishable_mEXyLF1dt52F-dLi-yZyMw_HRHNJeh5';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+  },
+});

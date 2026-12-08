@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../app/RoleContext';
 import {
   fetchReceptionistWorkspace,
@@ -6,14 +6,22 @@ import {
   generateSlotsFromRules,
   updateSlotCapacityOrStatus,
   updateAppointmentProgress,
+  createClinicDeskBooking,
+  updateClinicRushStatus,
   AvailabilityRuleItem,
   AvailabilityExceptionItem,
   DoctorSlotItem,
   ProviderAppointmentItem,
 } from '../../services/providerService';
+import {
+  fetchClinicLiveQueueStatus,
+  ClinicLiveQueueStatus,
+  ClinicRushLevel,
+} from '../../services/marketplaceService';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { sortQueueAppointments } from '../../utils/queueOrder';
 import { useFeedbackToast } from '../../components/ui/Toast';
@@ -31,7 +39,36 @@ import {
   Stethoscope,
   Search,
   Phone,
+  Plus,
+  BellRing,
+  Volume2,
+  VolumeX,
+  Zap,
 } from 'lucide-react';
+
+function playPriorityChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, startOffset: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + duration);
+    };
+    playTone(660, 0, 0.16);
+    playTone(880, 0.18, 0.24);
+  } catch {
+    // Ignore autoplay errors before user gesture
+  }
+}
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -66,6 +103,23 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
   const [genEnd, setGenEnd] = useState(nextWeek);
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // 1-Click Phone / Walk-In Desk Booking Modal
+  const [showDeskBookingModal, setShowDeskBookingModal] = useState(false);
+  const [deskSource, setDeskSource] = useState<'phone' | 'walk_in'>('phone');
+  const [deskName, setDeskName] = useState('');
+  const [deskPhone, setDeskPhone] = useState('');
+  const [deskSlotId, setDeskSlotId] = useState('');
+  const [deskCheckInNow, setDeskCheckInNow] = useState(false);
+  const [isBookingDesk, setIsBookingDesk] = useState(false);
+
+  // Stale-safe Clinic Rush Status & Instant Priority Alert
+  const [liveQueue, setLiveQueue] = useState<ClinicLiveQueueStatus | null>(null);
+  const [customWaitingInput, setCustomWaitingInput] = useState('');
+  const [isUpdatingRush, setIsUpdatingRush] = useState(false);
+  const [priorityAlerts, setPriorityAlerts] = useState<ProviderAppointmentItem[]>([]);
+  const [isAlertMuted, setIsAlertMuted] = useState(false);
+  const seenPriorityIdsRef = useRef<Set<string> | null>(null);
+
   const setFeedback = useFeedbackToast();
 
   const loadWorkspace = async (showLoader = false, preferredClinicId?: string) => {
@@ -97,6 +151,25 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
       if (data.clinic?.id) {
         const apts = await fetchProviderAppointments({ clinicId: data.clinic.id });
         setAppointments(apts);
+
+        const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const activePriorityToday = apts.filter(
+          (a) =>
+            a.tier === 'priority_reserved' &&
+            (a.appointment_status === 'confirmed' || a.appointment_status === 'checked_in') &&
+            new Date(a.scheduled_start_utc).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === todayIst
+        );
+
+        if (seenPriorityIdsRef.current === null) {
+          seenPriorityIdsRef.current = new Set(activePriorityToday.map((a) => a.id));
+        } else {
+          const newlyArrived = activePriorityToday.filter((a) => !seenPriorityIdsRef.current?.has(a.id));
+          if (newlyArrived.length > 0) {
+            newlyArrived.forEach((a) => seenPriorityIdsRef.current?.add(a.id));
+            setPriorityAlerts((prev) => [...newlyArrived, ...prev]);
+            if (!isAlertMuted) playPriorityChime();
+          }
+        }
       }
     } else {
       setPendingClinicName(pendingName || null);
@@ -108,7 +181,71 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
     loadWorkspace(true);
   }, [user?.id]);
 
+  // Poll appointments every 25s while tab is visible so paid Priority bookings alert immediately
+  useEffect(() => {
+    if (!user?.id || !clinic?.id) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadWorkspace(false, clinic.id);
+      }
+    }, 25000);
+    return () => clearInterval(interval);
+  }, [user?.id, clinic?.id, isAlertMuted]);
+
   const activeDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0] || null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeDoctor?.id || !clinic?.id) {
+      setLiveQueue(null);
+      return;
+    }
+    fetchClinicLiveQueueStatus(activeDoctor.id, clinic.id).then((res) => {
+      if (active) {
+        setLiveQueue(res);
+        setCustomWaitingInput(
+          res?.is_rush_fresh && res.external_waiting_count !== null
+            ? String(res.external_waiting_count)
+            : ''
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeDoctor?.id, clinic?.id]);
+
+  const handleUpdateRush = async (level: ClinicRushLevel | null) => {
+    if (!activeDoctor?.id || !clinic?.id) return;
+    const parsedCount =
+      customWaitingInput.trim() === ''
+        ? null
+        : Math.max(0, Math.min(500, parseInt(customWaitingInput.trim(), 10)));
+    if (customWaitingInput.trim() !== '' && Number.isNaN(parsedCount)) {
+      setFeedback({ type: 'error', text: 'Enter a valid number of waiting patients (0-500).' });
+      return;
+    }
+    setIsUpdatingRush(true);
+    const { error } = await updateClinicRushStatus({
+      practitionerId: activeDoctor.id,
+      clinicId: clinic.id,
+      rushLevel: level,
+      externalWaitingCount: level ? parsedCount : null,
+    });
+    const refreshed = await fetchClinicLiveQueueStatus(activeDoctor.id, clinic.id);
+    setLiveQueue(refreshed);
+    setIsUpdatingRush(false);
+    if (error) {
+      setFeedback({ type: 'error', text: error });
+    } else {
+      setFeedback({
+        type: 'success',
+        text: level
+          ? `Clinic rush updated to "${level}" (live on website for 60 mins).`
+          : 'Clinic rush status cleared.',
+      });
+    }
+  };
   const formatDoctorName = (doc: any) => {
     if (!doc) return 'Doctor';
     const parts = [doc.title || 'Dr.', doc.profiles?.first_name, doc.profiles?.last_name].filter(Boolean);
@@ -167,6 +304,53 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
         )
       );
     }
+  };
+
+  const openDeskSlots = doctorSlots.filter(
+    (s) =>
+      s.status === 'available' &&
+      s.booked_count < s.capacity &&
+      new Date(s.slot_start_utc).getTime() > Date.now() - 15 * 60 * 1000
+  );
+
+  const handleOpenDeskBooking = () => {
+    setDeskName('');
+    setDeskPhone('');
+    setDeskSource('phone');
+    setDeskCheckInNow(false);
+    setDeskSlotId(openDeskSlots[0]?.id || '');
+    setShowDeskBookingModal(true);
+  };
+
+  const handleCreateDeskBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deskSlotId) {
+      setFeedback({ type: 'error', text: 'Please select an open slot (or generate slots first).' });
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(deskPhone.trim())) {
+      setFeedback({ type: 'error', text: 'Please enter a valid 10-digit patient mobile number.' });
+      return;
+    }
+    setIsBookingDesk(true);
+    const { data: res, error } = await createClinicDeskBooking({
+      slotId: deskSlotId,
+      patientName: deskName,
+      patientPhone: deskPhone,
+      bookingSource: deskSource,
+      checkInNow: deskCheckInNow,
+    });
+    setIsBookingDesk(false);
+    if (error || !res) {
+      setFeedback({ type: 'error', text: error || 'Could not create clinic desk booking.' });
+      return;
+    }
+    setShowDeskBookingModal(false);
+    setFeedback({
+      type: 'success',
+      text: `${deskSource === 'walk_in' ? 'Walk-in' : 'Phone'} booking confirmed! Token #${res.token_number}`,
+    });
+    await loadWorkspace();
   };
 
   if (isLoading) {
@@ -248,6 +432,19 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
   const checkedInCount = todayApts.filter((a) =>
     ['checked_in', 'in_consultation'].includes(a.appointment_status)
   ).length;
+
+  const nowMs = Date.now();
+  const priorityThisHourCount = todayApts.filter(
+    (a) =>
+      a.tier === 'priority_reserved' &&
+      !['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status) &&
+      Math.abs(new Date(a.scheduled_start_utc).getTime() - nowMs) <= 30 * 60 * 1000
+  ).length;
+
+  const rushMinutesAgo =
+    liveQueue?.is_rush_fresh && liveQueue.rush_updated_at
+      ? Math.max(0, Math.round((nowMs - new Date(liveQueue.rush_updated_at).getTime()) / 60000))
+      : null;
 
   const spotlightApt =
     todayApts.find((a) => a.appointment_status === 'in_consultation') ||
@@ -340,6 +537,164 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
       {/* TAB 1: Live Queue & Bookings */}
       {section === 'queue' && (
         <div className="space-y-4">
+          {/* Instant Priority Booking Alerts */}
+          {priorityAlerts.length > 0 && (
+            <div className="space-y-2">
+              {priorityAlerts.map((alertApt) => (
+                <Card
+                  key={alertApt.id}
+                  className="p-3.5 border-indigo-300 bg-indigo-50/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <BellRing className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5 animate-pulse" />
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5 flex-wrap">
+                        <span>New Priority Booking</span>
+                        <Badge variant="amber" size="sm">
+                          #{alertApt.token_number}
+                        </Badge>
+                      </p>
+                      <p className="text-xs text-indigo-900">
+                        <strong>{alertApt.patient_name}</strong> •{' '}
+                        {new Date(alertApt.scheduled_start_utc).toLocaleTimeString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        {alertApt.patient_phone && (
+                          <a
+                            href={`tel:${alertApt.patient_phone}`}
+                            className="ml-2 font-semibold text-indigo-700 hover:underline"
+                          >
+                            {alertApt.patient_phone}
+                          </a>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {alertApt.appointment_status === 'confirmed' && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={async () => {
+                          await handleProgress(alertApt.id, 'checked_in');
+                          setPriorityAlerts((prev) => prev.filter((a) => a.id !== alertApt.id));
+                        }}
+                      >
+                        Check In Now
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPriorityAlerts((prev) => prev.filter((a) => a.id !== alertApt.id))}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {/* Optional 1-Tap Clinic Rush Status (Auto-expires in 60 min) */}
+          {activeDoctor && (
+            <Card className="p-3.5 border-slate-200 bg-slate-50/70 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">
+                    Clinic Walk-In Rush ({formatDoctorName(activeDoctor)})
+                  </span>
+                  {liveQueue?.is_rush_fresh && liveQueue.rush_level ? (
+                    <Badge
+                      variant={
+                        liveQueue.rush_level === 'heavy'
+                          ? 'amber'
+                          : liveQueue.rush_level === 'busy'
+                          ? 'teal'
+                          : 'slate'
+                      }
+                      size="sm"
+                    >
+                      Live: {liveQueue.rush_level.toUpperCase()}
+                      {liveQueue.external_waiting_count !== null ? ` (~${liveQueue.external_waiting_count} waiting)` : ''}
+                      {rushMinutesAgo !== null ? ` • ${rushMinutesAgo}m ago` : ''}
+                    </Badge>
+                  ) : (
+                    <span className="text-[11px] text-slate-500">
+                      Optional • Auto-expires in 60m (never shows stale 0 waiting)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Badge variant={priorityThisHourCount >= 4 ? 'amber' : 'slate'} size="sm">
+                    Priority This Hour: {priorityThisHourCount}/4
+                  </Badge>
+                  <button
+                    type="button"
+                    onClick={() => setIsAlertMuted((m) => !m)}
+                    title={isAlertMuted ? 'Unmute Priority Alerts' : 'Mute Priority Alerts'}
+                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  >
+                    {isAlertMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={liveQueue?.is_rush_fresh && liveQueue.rush_level === 'light' ? 'primary' : 'outline'}
+                  disabled={isUpdatingRush}
+                  onClick={() => handleUpdateRush('light')}
+                >
+                  Light (0–5)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={liveQueue?.is_rush_fresh && liveQueue.rush_level === 'busy' ? 'primary' : 'outline'}
+                  disabled={isUpdatingRush}
+                  onClick={() => handleUpdateRush('busy')}
+                >
+                  Busy (6–15)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={liveQueue?.is_rush_fresh && liveQueue.rush_level === 'heavy' ? 'primary' : 'outline'}
+                  disabled={isUpdatingRush}
+                  onClick={() => handleUpdateRush('heavy')}
+                >
+                  Heavy (15+)
+                </Button>
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  placeholder="~Waiting (opt)"
+                  value={customWaitingInput}
+                  onChange={(e) => setCustomWaitingInput(e.target.value)}
+                  className="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+                {liveQueue?.is_rush_fresh && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isUpdatingRush}
+                    onClick={() => {
+                      setCustomWaitingInput('');
+                      handleUpdateRush(null);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </Card>
+          )}
+
           {/* Today's Queue KPIs */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Card className="p-3.5">
@@ -444,15 +799,27 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                 ))}
               </div>
 
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                <input
-                  type="text"
-                  value={patientSearch}
-                  onChange={(e) => setPatientSearch(e.target.value)}
-                  placeholder="Search patient, token, ref..."
-                  className="pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white w-full sm:w-56"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                  <input
+                    type="text"
+                    value={patientSearch}
+                    onChange={(e) => setPatientSearch(e.target.value)}
+                    placeholder="Search patient, token, ref..."
+                    className="pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white w-full sm:w-52"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={!activeDoctor}
+                  onClick={handleOpenDeskBooking}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Phone / Walk-In
+                </Button>
               </div>
             </div>
 
@@ -494,6 +861,11 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                           >
                             {apt.tier === 'priority_reserved' ? '⚡ Priority (Adjust First)' : apt.tier.replace('_', ' ')}
                           </Badge>
+                          {apt.booking_source && apt.booking_source !== 'app' && (
+                            <Badge variant="slate" size="sm">
+                              {apt.booking_source === 'walk_in' ? 'Walk-In' : 'Phone'}
+                            </Badge>
+                          )}
                           <StatusIndicator status={apt.appointment_status as any} />
                         </div>
                         <p className="text-slate-600 flex items-center gap-2 flex-wrap">
@@ -889,6 +1261,122 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
           </Card>
         </div>
       )}
+
+      <Modal
+        isOpen={showDeskBookingModal}
+        onClose={() => setShowDeskBookingModal(false)}
+        title={`Add Phone / Walk-In Booking — ${formatDoctorName(activeDoctor)}`}
+      >
+        <form onSubmit={handleCreateDeskBooking} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDeskSource('phone');
+                setDeskCheckInNow(false);
+              }}
+              className={`py-2 px-3 rounded-lg border font-semibold cursor-pointer ${
+                deskSource === 'phone'
+                  ? 'bg-teal-600 text-white border-teal-700'
+                  : 'bg-white text-slate-700 border-slate-300'
+              }`}
+            >
+              Phone Booking
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeskSource('walk_in');
+                setDeskCheckInNow(true);
+              }}
+              className={`py-2 px-3 rounded-lg border font-semibold cursor-pointer ${
+                deskSource === 'walk_in'
+                  ? 'bg-teal-600 text-white border-teal-700'
+                  : 'bg-white text-slate-700 border-slate-300'
+              }`}
+            >
+              Walk-In at Desk
+            </button>
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 block mb-1">Patient Name *</label>
+            <input
+              type="text"
+              required
+              value={deskName}
+              onChange={(e) => setDeskName(e.target.value)}
+              placeholder="e.g. Suresh Verma"
+              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 block mb-1">Patient Mobile *</label>
+            <input
+              type="tel"
+              inputMode="numeric"
+              required
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
+              value={deskPhone}
+              onChange={(e) => setDeskPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="10-digit mobile number"
+              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold text-slate-700 block mb-1">Select Open Slot *</label>
+            {openDeskSlots.length === 0 ? (
+              <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                No open slots available. Generate slots under <strong>Slots &amp; Capacity</strong> first.
+              </p>
+            ) : (
+              <select
+                required
+                value={deskSlotId}
+                onChange={(e) => setDeskSlotId(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+              >
+                {openDeskSlots.map((slot) => {
+                  const dtLabel = new Date(slot.slot_start_utc).toLocaleString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                  return (
+                    <option key={slot.id} value={slot.id}>
+                      {dtLabel} — {slot.tier.replace('_', ' ')} ({slot.booked_count}/{slot.capacity})
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+          </div>
+
+          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={deskCheckInNow}
+              onChange={(e) => setDeskCheckInNow(e.target.checked)}
+              className="rounded border-slate-300 text-teal-600"
+            />
+            Check in patient immediately (already at clinic)
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowDeskBookingModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={isBookingDesk || openDeskSlots.length === 0}>
+              {isBookingDesk ? 'Booking...' : 'Book & Generate Token'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

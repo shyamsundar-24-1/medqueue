@@ -44,8 +44,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let mounted = true;
 
-    const initSession = async () => {
-      const { data: { session: currentSession } } = await supabase.auth.getSession();
+    const isSessionExpiredOrExpiring = (s: Session | null, bufferSeconds = 30) => {
+      if (!s?.expires_at) return false;
+      return s.expires_at * 1000 <= Date.now() + bufferSeconds * 1000;
+    };
+
+    const applySession = async (currentSession: Session | null) => {
       if (!mounted) return;
       setSession(currentSession);
       setUser(currentSession?.user ?? null);
@@ -54,27 +58,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setRole('guest');
       }
+    };
+
+    const ensureValidSession = async () => {
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      if (!mounted) return;
+
+      if (currentSession && isSessionExpiredOrExpiring(currentSession, 30)) {
+        const { data: refreshed, error } = await supabase.auth.refreshSession();
+        if (!mounted) return;
+        if (error || !refreshed.session) {
+          await supabase.auth.signOut({ scope: 'local' });
+          await applySession(null);
+          return;
+        }
+        await applySession(refreshed.session);
+        return;
+      }
+
+      await applySession(currentSession);
+    };
+
+    const initSession = async () => {
+      await ensureValidSession();
       if (mounted) setIsLoading(false);
     };
 
     initSession();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, currentSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
       if (!mounted) return;
-      setIsLoading(true);
-      setSession(currentSession);
-      setUser(currentSession?.user ?? null);
-      if (currentSession?.user) {
-        await fetchUserRole(currentSession.user.id);
-      } else {
-        setRole('guest');
+      if (event === 'TOKEN_REFRESHED') {
+        setSession(currentSession);
+        setUser(currentSession?.user ?? null);
+        return;
       }
+      if (event === 'SIGNED_OUT') {
+        await applySession(null);
+        if (mounted) setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      await applySession(currentSession);
       if (mounted) setIsLoading(false);
     });
+
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        ensureValidSession();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
     };
   }, []);
 

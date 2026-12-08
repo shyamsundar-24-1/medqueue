@@ -42,9 +42,10 @@ export interface ProviderAppointmentItem {
   id: string;
   appointment_reference: string;
   token_number: string;
-  patient_id: string;
+  patient_id: string | null;
   patient_name: string;
   patient_phone?: string | null;
+  booking_source?: 'app' | 'phone' | 'walk_in';
   practitioner_id: string;
   doctor_name?: string;
   clinic_id: string;
@@ -426,6 +427,7 @@ export async function fetchProviderAppointments(filter: {
     .select(`
       id, appointment_reference, token_number, patient_id, practitioner_id, clinic_id,
       scheduled_start_utc, scheduled_end_utc, appointment_status, payment_status, tier,
+      booking_source, walkin_patient_name, walkin_patient_phone,
       chief_complaint, cancellation_reason,
       profiles:patient_id (first_name, last_name, phone),
       clinics:clinic_id (name),
@@ -444,9 +446,15 @@ export async function fetchProviderAppointments(filter: {
     id: row.id,
     appointment_reference: row.appointment_reference,
     token_number: row.token_number,
-    patient_id: row.patient_id,
-    patient_name: row.profiles ? `${row.profiles.first_name} ${row.profiles.last_name}`.trim() : 'Patient',
-    patient_phone: row.profiles?.phone || null,
+    patient_id: row.patient_id || null,
+    patient_name:
+      (row.walkin_patient_name && String(row.walkin_patient_name).trim()) ||
+      (row.profiles ? `${row.profiles.first_name} ${row.profiles.last_name}`.trim() : 'Patient'),
+    patient_phone:
+      (row.walkin_patient_phone && String(row.walkin_patient_phone).trim()) ||
+      row.profiles?.phone ||
+      null,
+    booking_source: (row.booking_source || 'app') as 'app' | 'phone' | 'walk_in',
     practitioner_id: row.practitioner_id,
     doctor_name: row.practitioners
       ? `${row.practitioners.title || 'Dr.'} ${row.practitioners.profiles?.first_name || ''} ${row.practitioners.profiles?.last_name || ''}`.trim()
@@ -474,6 +482,56 @@ export async function updateAppointmentProgress(
     p_reason: reason ?? null,
   });
   return { data, error: error?.message || null };
+}
+
+export async function createClinicDeskBooking(params: {
+  slotId: string;
+  patientName: string;
+  patientPhone: string;
+  bookingSource: 'phone' | 'walk_in';
+  checkInNow?: boolean;
+}) {
+  const { data, error } = await supabase.rpc('create_clinic_desk_booking', {
+    p_slot_id: params.slotId,
+    p_patient_name: params.patientName.trim(),
+    p_patient_phone: params.patientPhone.trim(),
+    p_booking_source: params.bookingSource,
+    p_check_in_now: Boolean(params.checkInNow),
+  });
+  return {
+    data: data as {
+      success: boolean;
+      appointment_id: string;
+      appointment_reference: string;
+      token_number: string;
+      booking_source: 'phone' | 'walk_in';
+    } | null,
+    error: error?.message || null,
+  };
+}
+
+export async function updateClinicRushStatus(params: {
+  practitionerId: string;
+  clinicId: string;
+  rushLevel: 'light' | 'busy' | 'heavy' | null;
+  externalWaitingCount?: number | null;
+}) {
+  const { data, error } = await supabase.rpc('update_clinic_rush_status', {
+    p_practitioner_id: params.practitionerId,
+    p_clinic_id: params.clinicId,
+    p_rush_level: params.rushLevel,
+    p_external_waiting_count:
+      params.externalWaitingCount === undefined ? null : params.externalWaitingCount,
+  });
+  return {
+    data: data as {
+      success: boolean;
+      rush_level: 'light' | 'busy' | 'heavy' | null;
+      external_waiting_count: number | null;
+      rush_updated_at: string | null;
+    } | null,
+    error: error?.message || null,
+  };
 }
 
 /**

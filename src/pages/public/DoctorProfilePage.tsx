@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { fetchDoctorDetailById, DoctorDetailData, DoctorSearchResult } from '../../services/marketplaceService';
+import { fetchDoctorDetailById, fetchClinicLiveQueueStatus, ClinicLiveQueueStatus, DoctorDetailData, DoctorSearchResult } from '../../services/marketplaceService';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -32,6 +32,7 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
   const [selectedClinicId, setSelectedClinicId] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedTier, setSelectedTier] = useState<'all' | 'regular' | 'priority_reserved' | 'sunday_holiday' | 'after_hours'>('all');
+  const [liveQueue, setLiveQueue] = useState<ClinicLiveQueueStatus | null>(null);
 
   useEffect(() => {
     setIsLoading(true);
@@ -48,6 +49,11 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
       setIsLoading(false);
     });
   }, [doctorId]);
+
+  useEffect(() => {
+    if (!doctorId || !selectedClinicId) return;
+    fetchClinicLiveQueueStatus(doctorId, selectedClinicId).then(setLiveQueue);
+  }, [doctorId, selectedClinicId]);
 
   if (isLoading) {
     return (
@@ -253,6 +259,69 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
               <CalendarCheck className="w-4 h-4 text-teal-600" />
               Available Appointment Slots
             </h3>
+            {liveQueue &&
+              (liveQueue.is_rush_fresh ||
+                liveQueue.currently_serving_token ||
+                liveQueue.waiting_checked_in_count > 0 ||
+                liveQueue.upcoming_confirmed_count > 0 ||
+                liveQueue.has_opd_today) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+                  {liveQueue.is_rush_fresh && liveQueue.rush_level ? (
+                    <span
+                      className={`px-2 py-0.5 rounded-full border font-semibold ${
+                        liveQueue.rush_level === 'heavy'
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : liveQueue.rush_level === 'busy'
+                          ? 'bg-teal-50 border-teal-200 text-teal-800'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      }`}
+                    >
+                      Clinic Rush:{' '}
+                      {liveQueue.rush_level === 'heavy'
+                        ? 'Heavy (15+ waiting)'
+                        : liveQueue.rush_level === 'busy'
+                        ? 'Busy (6–15 waiting)'
+                        : 'Light (0–5 waiting)'}
+                      {liveQueue.external_waiting_count !== null
+                        ? ` • ~${liveQueue.external_waiting_count} waiting`
+                        : ''}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full border bg-slate-50 border-slate-200 text-slate-700 font-semibold">
+                      Clinic OPD Active
+                      {liveQueue.has_priority_slots_available
+                        ? ' • Priority Skip-the-Line Available'
+                        : ''}
+                    </span>
+                  )}
+
+                  {(liveQueue.currently_serving_token ||
+                    liveQueue.waiting_checked_in_count > 0 ||
+                    liveQueue.upcoming_confirmed_count > 0) && (
+                    <span className="text-teal-800">
+                      {liveQueue.currently_serving_token ? (
+                        <>
+                          Now Serving <strong>#{liveQueue.currently_serving_token}</strong>
+                        </>
+                      ) : null}
+                      {liveQueue.waiting_checked_in_count > 0 ? (
+                        <>
+                          {liveQueue.currently_serving_token ? ' • ' : ''}
+                          <strong>{liveQueue.waiting_checked_in_count}</strong> checked in
+                        </>
+                      ) : null}
+                      {liveQueue.upcoming_confirmed_count > 0 ? (
+                        <>
+                          {liveQueue.currently_serving_token || liveQueue.waiting_checked_in_count > 0
+                            ? ' • '
+                            : ''}
+                          <strong>{liveQueue.upcoming_confirmed_count}</strong> booked on MedQueue
+                        </>
+                      ) : null}
+                    </span>
+                  )}
+                </div>
+              )}
           </div>
 
           {/* Tier filter */}

@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { fetchAppointmentDetailById, cancelAppointment, fetchClinicReceptionContact } from '../../services/bookingService';
+import { fetchClinicLiveQueueStatus, ClinicLiveQueueStatus } from '../../services/marketplaceService';
 import {
   fetchAppointmentPayments,
   launchRazorpayCheckout,
@@ -47,6 +48,7 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
     reception_phone: string | null;
     reception_name: string | null;
   } | null>(null);
+  const [liveQueue, setLiveQueue] = useState<ClinicLiveQueueStatus | null>(null);
   const [paymentActionState, setPaymentActionState] = useState<'idle' | 'processing' | 'verifying' | 'refunding'>('idle');
   const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
 
@@ -59,8 +61,12 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
     setData(res);
     setPayments(payList);
     if (res?.clinic_id) {
-      const contact = await fetchClinicReceptionContact(res.clinic_id);
+      const [contact, queueStatus] = await Promise.all([
+        fetchClinicReceptionContact(res.clinic_id),
+        res.practitioner_id ? fetchClinicLiveQueueStatus(res.practitioner_id, res.clinic_id) : Promise.resolve(null),
+      ]);
       setReceptionContact(contact);
+      setLiveQueue(queueStatus);
     }
     setIsLoading(false);
   };
@@ -277,6 +283,45 @@ export const PatientAppointmentDetailPage: React.FC<PatientAppointmentDetailPage
               {apt.tier ? apt.tier.replace('_', ' ') : 'Regular OPD'}
             </span>
           </div>
+
+          {liveQueue &&
+            (liveQueue.is_rush_fresh ||
+              liveQueue.currently_serving_token ||
+              liveQueue.waiting_checked_in_count > 0 ||
+              liveQueue.upcoming_confirmed_count > 0) && (
+              <div className="pt-2 border-t border-teal-200/80 flex flex-wrap justify-between items-center gap-2 text-[11px] text-teal-900">
+                <span className="font-semibold">Live Clinic Queue Today:</span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {liveQueue.is_rush_fresh && liveQueue.rush_level && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-teal-200 font-semibold">
+                      Rush: {liveQueue.rush_level.toUpperCase()}
+                      {liveQueue.external_waiting_count !== null
+                        ? ` (~${liveQueue.external_waiting_count} waiting)`
+                        : ''}
+                    </span>
+                  )}
+                  {liveQueue.currently_serving_token && (
+                    <span>
+                      Now Serving <strong>#{liveQueue.currently_serving_token}</strong>
+                    </span>
+                  )}
+                  {liveQueue.waiting_checked_in_count > 0 && (
+                    <span>
+                      {liveQueue.currently_serving_token ? '• ' : ''}
+                      <strong>{liveQueue.waiting_checked_in_count}</strong> checked in
+                    </span>
+                  )}
+                  {liveQueue.upcoming_confirmed_count > 0 && (
+                    <span>
+                      {liveQueue.currently_serving_token || liveQueue.waiting_checked_in_count > 0
+                        ? '• '
+                        : ''}
+                      <strong>{liveQueue.upcoming_confirmed_count}</strong> booked on MedQueue
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
 
           {/* Price Snapshot Breakdown */}
           <div className="pt-2 border-t border-teal-200/80 space-y-1 text-slate-700">

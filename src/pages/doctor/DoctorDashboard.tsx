@@ -556,6 +556,11 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
                       <Badge variant={apt.tier === 'priority_reserved' ? 'amber' : 'teal'} size="sm">
                         {apt.tier.replace('_', ' ')}
                       </Badge>
+                      {apt.booking_source && apt.booking_source !== 'app' && (
+                        <Badge variant="slate" size="sm">
+                          {apt.booking_source === 'walk_in' ? 'Walk-In' : 'Phone'}
+                        </Badge>
+                      )}
                       <span className="font-mono text-[10px] text-slate-400">{apt.appointment_reference}</span>
                     </div>
                     <p className="font-semibold text-slate-800 flex items-center gap-2 flex-wrap">

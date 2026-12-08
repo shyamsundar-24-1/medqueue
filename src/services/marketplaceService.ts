@@ -366,3 +366,48 @@ export async function fetchAllSpecialties(): Promise<SpecialtyItem[]> {
     return [];
   }
 }
+
+export type ClinicRushLevel = 'light' | 'busy' | 'heavy';
+
+export interface ClinicLiveQueueStatus {
+  currently_serving_token: string | null;
+  waiting_checked_in_count: number;
+  upcoming_confirmed_count: number;
+  completed_today_count: number;
+  rush_level: ClinicRushLevel | null;
+  external_waiting_count: number | null;
+  rush_updated_at: string | null;
+  is_rush_fresh: boolean;
+  has_opd_today: boolean;
+  has_priority_slots_available: boolean;
+}
+
+export async function fetchClinicLiveQueueStatus(
+  practitionerId: string,
+  clinicId: string
+): Promise<ClinicLiveQueueStatus | null> {
+  try {
+    const { data, error } = await supabase.rpc('get_clinic_live_queue_status', {
+      p_practitioner_id: practitionerId,
+      p_clinic_id: clinicId,
+    });
+    if (error || !data) return null;
+    return {
+      currently_serving_token: data.currently_serving_token || null,
+      waiting_checked_in_count: Number(data.waiting_checked_in_count || 0),
+      upcoming_confirmed_count: Number(data.upcoming_confirmed_count || 0),
+      completed_today_count: Number(data.completed_today_count || 0),
+      rush_level: (data.rush_level as ClinicRushLevel) || null,
+      external_waiting_count:
+        data.external_waiting_count === null || data.external_waiting_count === undefined
+          ? null
+          : Number(data.external_waiting_count),
+      rush_updated_at: data.rush_updated_at || null,
+      is_rush_fresh: Boolean(data.is_rush_fresh),
+      has_opd_today: Boolean(data.has_opd_today),
+      has_priority_slots_available: Boolean(data.has_priority_slots_available),
+    };
+  } catch {
+    return null;
+  }
+}

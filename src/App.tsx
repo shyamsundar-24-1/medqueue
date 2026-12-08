@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { RoleProvider, useRole } from './app/RoleContext';
 import { ThemeProvider } from './app/ThemeContext';
 import { ToastProvider } from './components/ui/Toast';
@@ -214,6 +214,29 @@ const MainAppContent: React.FC = () => {
     currentPath.startsWith('/admin/');
 
   const isAuthenticated = Boolean(user && role !== 'guest');
+  const hasAutoRedirectedRef = useRef(false);
+
+  // When a logged-in user returns to the site root ('/'), route them to their respective dashboard
+  useEffect(() => {
+    if (!isAuthenticated) {
+      hasAutoRedirectedRef.current = false;
+      return;
+    }
+    if (!authLoading && isAuthenticated && !hasAutoRedirectedRef.current) {
+      hasAutoRedirectedRef.current = true;
+      if (currentPath === '/') {
+        if (role === 'doctor') {
+          navigate('/doctor');
+        } else if (role === 'receptionist') {
+          navigate('/receptionist');
+        } else if (role === 'admin' || role === 'super_admin') {
+          navigate('/admin');
+        } else if (role === 'patient') {
+          navigate('/patient');
+        }
+      }
+    }
+  }, [authLoading, isAuthenticated, role, currentPath, navigate]);
 
   // When signed in, keep the unified PortalShell + hamburger sidebar across all pages (except reset-password)
   const isPortalView =
@@ -264,11 +287,18 @@ const MainAppContent: React.FC = () => {
           </div>
         ) : isPortalView ? (
           <PortalShell currentPath={currentPath} onNavigate={navigate}>
-            {currentPath === '/' ? (
+            {(currentPath === '/' || currentPath.startsWith('/?')) ? (
               <LandingPage
                 onNavigate={navigate}
                 onSelectDoctor={handleOpenDoctorProfile}
                 onBookDoctor={(doc, tier) => handleInitiateBooking(doc, tier)}
+                initialFilter={
+                  currentPath.includes('filter=sunday')
+                    ? 'sunday'
+                    : currentPath.includes('filter=after_hours')
+                    ? 'after_hours'
+                    : 'all'
+                }
               />
             ) : isDoctorBrowseRoute ? (
               currentPath.startsWith('/doctors/') ? (

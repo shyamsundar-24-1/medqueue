@@ -3,6 +3,7 @@ import { useRole } from '../../app/RoleContext';
 import { useTheme } from '../../app/ThemeContext';
 import { UserRole } from '../../types/healthcare';
 import {
+  Home,
   LayoutDashboard,
   User,
   CalendarClock,
@@ -47,6 +48,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({ currentPath, onNavigat
     switch (currentRole) {
       case 'patient':
         return [
+          { label: 'Home', path: '/', icon: Home },
           { label: 'My Appointments', path: '/patient', icon: CalendarClock },
           { label: 'Find a Doctor', path: '/doctors', icon: HeartPulse },
         ];
@@ -72,7 +74,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({ currentPath, onNavigat
         ];
       default:
         return [
-          { label: 'Public Home', path: '/', icon: LayoutDashboard },
+          { label: 'Home', path: '/', icon: Home },
           { label: 'Find Doctors', path: '/doctors', icon: HeartPulse },
         ];
     }
