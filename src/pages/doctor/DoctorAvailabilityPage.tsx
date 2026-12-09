@@ -9,6 +9,7 @@ import {
   blockFullDayLeave,
   deleteAvailabilityException,
   generateSlotsFromRules,
+  clearUnbookedSlots,
   fetchDoctorSlots,
   updateSlotCapacityOrStatus,
   createAndLinkClinicForDoctor,
@@ -68,11 +69,13 @@ export const DoctorAvailabilityPage: React.FC = () => {
   const [maxCapacity, setMaxCapacity] = useState(1);
 
   // Slot generator dates (IST)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const nextWeek = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const [genStart, setGenStart] = useState(tomorrow);
+  const [genStart, setGenStart] = useState(today);
   const [genEnd, setGenEnd] = useState(nextWeek);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isClearingSlots, setIsClearingSlots] = useState(false);
 
   // Leave exception form
   const [leaveDate, setLeaveDate] = useState(tomorrow);
@@ -220,6 +223,23 @@ export const DoctorAvailabilityPage: React.FC = () => {
       setFeedback({ type: 'error', text: error });
     } else {
       setFeedback({ type: 'success', text: `Generated ${data?.created_slots_count ?? 0} new appointment slots.` });
+      await loadAll();
+    }
+  };
+
+  const handleClearUnbookedSlots = async () => {
+    if (!doctor || !clinicId) return;
+    setIsClearingSlots(true);
+    setFeedback(null);
+    const { data, error } = await clearUnbookedSlots(doctor.id, clinicId);
+    setIsClearingSlots(false);
+    if (error) {
+      setFeedback({ type: 'error', text: error });
+    } else {
+      setFeedback({
+        type: 'success',
+        text: `Cleared ${data?.deleted_slots_count ?? 0} unbooked slots. Booked slots were preserved.`,
+      });
       await loadAll();
     }
   };
@@ -991,22 +1011,34 @@ export const DoctorAvailabilityPage: React.FC = () => {
                 <h3 className="text-sm font-bold text-slate-900">
                   Upcoming Slots &amp; Capacity{selectedClinicName ? ` — ${selectedClinicName}` : ''}
                 </h3>
-                <select
-                  value={selectedSlotTier}
-                  onChange={(e) => setSelectedSlotTier(e.target.value)}
-                  aria-label="Filter slots by tier"
-                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                >
-                  <option value="all">All Booking Types</option>
-                  <option value="regular">Regular</option>
-                  <option value="priority_reserved">Priority Reserved</option>
-                  {Boolean(doctor?.offers_sunday) && (
-                    <option value="sunday_holiday">Sunday &amp; Holiday</option>
+                <div className="flex flex-wrap items-center gap-2">
+                  {clinicScopedSlots.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isClearingSlots}
+                      onClick={handleClearUnbookedSlots}
+                    >
+                      {isClearingSlots ? 'Clearing...' : 'Clear Unbooked Slots'}
+                    </Button>
                   )}
-                  {Boolean(doctor?.offers_after_hours) && (
-                    <option value="after_hours">After-Hours</option>
-                  )}
-                </select>
+                  <select
+                    value={selectedSlotTier}
+                    onChange={(e) => setSelectedSlotTier(e.target.value)}
+                    aria-label="Filter slots by tier"
+                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                  >
+                    <option value="all">All Booking Types</option>
+                    <option value="regular">Regular</option>
+                    <option value="priority_reserved">Priority Reserved</option>
+                    {Boolean(doctor?.offers_sunday) && (
+                      <option value="sunday_holiday">Sunday &amp; Holiday</option>
+                    )}
+                    {Boolean(doctor?.offers_after_hours) && (
+                      <option value="after_hours">After-Hours</option>
+                    )}
+                  </select>
+                </div>
               </div>
 
               {dateKeys.length === 0 ? (

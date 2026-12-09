@@ -12,7 +12,7 @@ export const TriageNoticeBanner: React.FC<TriageNoticeBannerProps> = ({ compact 
       <div>
         <p className="triage-notice-title font-semibold text-amber-950">Clinical Integrity & Fair Queue Notice</p>
         <p className="triage-notice-body text-amber-800 mt-0.5 leading-relaxed">
-          Paid priority tokens guarantee reserved slots in separate capacity caps. They <strong>never automatically overtake already checked-in patients</strong>. Additionally, <strong>clinical emergency triage overrides all commercial booking tiers</strong>.
+          Paid priority tokens guarantee reserved slots in separate capacity caps. They <strong>never automatically overtake already checked-in patients</strong>.
         </p>
       </div>
     </div>

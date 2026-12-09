@@ -67,33 +67,48 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onSelectDo
   }, [searchQuery, selectedSpecialty, selectedFilter]);
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className="flex flex-col gap-5 pb-12">
       {/* Hero Section */}
-      <section className="bg-gradient-to-b from-teal-50/60 to-white pt-6 pb-7 border-b border-slate-200">
+      <section className="order-1 bg-gradient-to-b from-teal-50/60 to-white pt-4 pb-5 sm:pt-6 sm:pb-7 border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-semibold mb-4 border border-teal-200">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-semibold mb-3 sm:mb-4 border border-teal-200">
               <ShieldCheck className="w-3.5 h-3.5" />
               Healthcare Pilot: Verified Doctors Only
             </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
               Book Appointments When You Need Them. <br />
               <span className="text-teal-600">Skip Long Clinic Queues.</span>
             </h1>
-            <p className="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed">
+            <p className="mt-2.5 sm:mt-4 text-sm sm:text-lg text-slate-600 leading-relaxed">
               Find verified doctors available on Sundays, public holidays, late evenings, and regular off-days — or pay extra for a dedicated Priority appointment to skip the wait.
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-4 sm:mt-6 flex flex-wrap gap-3">
               <Button size="lg" variant="primary" onClick={() => onNavigate('/doctors')}>
                 <Search className="w-4 h-4" />
                 Find Available Doctors
               </Button>
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* Differentiator Highlights */}
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Differentiator Highlights (below Hero on Desktop, below Doctor List on Mobile) */}
+      <section className="order-3 md:order-2 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="p-4 bg-red-50 rounded-xl border border-red-200 shadow-sm flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-red-900 uppercase tracking-wide">Clinical Triage First</h4>
+                <p className="text-xs text-red-800 mt-1">
+                  Medical emergencies always override commercial tiers.
+                </p>
+              </div>
+            </div>
+
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm flex items-start gap-3">
               <div className="w-8 h-8 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
                 <Layers className="w-4 h-4" />
@@ -129,24 +144,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onSelectDo
                 </p>
               </div>
             </div>
-
-            <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Clinical Triage First</h4>
-                <p className="text-xs text-slate-600 mt-1">
-                  Medical emergencies always override commercial tiers.
-                </p>
-              </div>
-            </div>
           </div>
-        </div>
       </section>
 
-      {/* Main Content & Doctor Search */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+      {/* Main Content & Doctor Search (right below Hero on Mobile) */}
+      <section className="order-2 md:order-3 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
         <TriageNoticeBanner />
 
         {/* Filter Controls */}

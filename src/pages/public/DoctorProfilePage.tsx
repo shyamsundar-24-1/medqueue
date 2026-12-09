@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { fetchDoctorDetailById, fetchClinicLiveQueueStatus, ClinicLiveQueueStatus, DoctorDetailData, DoctorSearchResult } from '../../services/marketplaceService';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -28,6 +28,17 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
   onBookSlot,
 }) => {
   const [data, setData] = useState<DoctorDetailData | null>(null);
+  const clinicsSectionRef = useRef<HTMLDivElement | null>(null);
+  const slotsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const jumpToTier = (tier: 'regular' | 'priority_reserved' | 'sunday_holiday' | 'after_hours') => {
+    setSelectedTier(tier);
+    slotsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const jumpToClinics = () => {
+    clinicsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [isLoading, setIsLoading] = useState(true);
   const [selectedClinicId, setSelectedClinicId] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -176,46 +187,74 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
 
         {/* Consultation Pricing & Duration summary */}
         <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-          <div className="p-3 bg-teal-50/60 rounded-xl border border-teal-200/80">
+          <button
+            type="button"
+            onClick={() => jumpToTier('regular')}
+            className={`p-3 bg-teal-50/60 rounded-xl border text-left cursor-pointer hover:shadow-md transition-all ${
+              selectedTier === 'regular' ? 'border-teal-500 ring-2 ring-teal-500/30' : 'border-teal-200/80'
+            }`}
+          >
             <span className="text-teal-800 font-semibold uppercase text-[10px] tracking-wider block">Regular Consultation</span>
             <p className="text-xl font-black text-slate-900 mt-1">₹{doctor.regular_fee_paise / 100}</p>
             <p className="text-[11px] text-slate-500 mt-0.5">{doctor.consultation_duration_minutes} mins standard OPD slot</p>
-          </div>
+          </button>
 
-          <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-200/80">
+          <button
+            type="button"
+            onClick={() => jumpToTier('priority_reserved')}
+            className={`p-3 bg-indigo-50/60 rounded-xl border text-left cursor-pointer hover:shadow-md transition-all ${
+              selectedTier === 'priority_reserved' ? 'border-indigo-500 ring-2 ring-indigo-500/30' : 'border-indigo-200/80'
+            }`}
+          >
             <span className="text-indigo-800 font-semibold uppercase text-[10px] tracking-wider block flex items-center gap-1">
               <Zap className="w-3 h-3 text-indigo-600" /> Priority Reserved Capacity
             </span>
             <p className="text-xl font-black text-slate-900 mt-1">₹{doctor.priority_fee_paise / 100}</p>
             <p className="text-[11px] text-slate-500 mt-0.5">Separate capacity pool (fair queue enforced)</p>
-          </div>
+          </button>
 
           {doctor.offers_sunday && (
-            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80">
+            <button
+              type="button"
+              onClick={() => jumpToTier('sunday_holiday')}
+              className={`p-3 bg-emerald-50/60 rounded-xl border text-left cursor-pointer hover:shadow-md transition-all ${
+                selectedTier === 'sunday_holiday' ? 'border-emerald-500 ring-2 ring-emerald-500/30' : 'border-emerald-200/80'
+              }`}
+            >
               <span className="text-emerald-800 font-semibold uppercase text-[10px] tracking-wider block">Sunday &amp; Holiday Care</span>
               <p className="text-xl font-black text-slate-900 mt-1">₹{(doctor.regular_fee_paise + 20000) / 100}</p>
               <p className="text-[11px] text-slate-500 mt-0.5">Dedicated weekend &amp; holiday OPD</p>
-            </div>
+            </button>
           )}
 
           {doctor.offers_after_hours && (
-            <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80">
+            <button
+              type="button"
+              onClick={() => jumpToTier('after_hours')}
+              className={`p-3 bg-amber-50/60 rounded-xl border text-left cursor-pointer hover:shadow-md transition-all ${
+                selectedTier === 'after_hours' ? 'border-amber-500 ring-2 ring-amber-500/30' : 'border-amber-200/80'
+              }`}
+            >
               <span className="text-amber-800 font-semibold uppercase text-[10px] tracking-wider block">After-Hours / Evening</span>
               <p className="text-xl font-black text-slate-900 mt-1">₹{(doctor.regular_fee_paise + 30000) / 100}</p>
               <p className="text-[11px] text-slate-500 mt-0.5">Evening 7:00 PM – 10:00 PM slots</p>
-            </div>
+            </button>
           )}
 
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={jumpToClinics}
+            className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-left cursor-pointer hover:shadow-md hover:border-teal-300 transition-all"
+          >
             <span className="text-slate-600 font-semibold uppercase text-[10px] tracking-wider block">Practicing Clinics</span>
             <p className="text-xl font-black text-slate-900 mt-1">{doctor.clinics.length} Centers</p>
             <p className="text-[11px] text-slate-500 mt-0.5">Verified Practice</p>
-          </div>
+          </button>
         </div>
       </div>
 
       {/* Associated Clinics Picker */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+      <div ref={clinicsSectionRef} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
         <div>
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <Building2 className="w-4 h-4 text-teal-600" />
@@ -252,7 +291,7 @@ export const DoctorProfilePage: React.FC<DoctorProfilePageProps> = ({
       </div>
 
       {/* Live Availability Calendar and Bookable Slots */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+      <div ref={slotsSectionRef} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">

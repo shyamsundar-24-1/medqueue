@@ -29,11 +29,6 @@ Verify all 3 finish cleanly (`build` exit code `0`, `test:unit` all passing).
 
 Always run any new `.sql` files in `supabase/migrations/` in your **Supabase SQL Editor** (in filename order) **before** testing or promoting to production:
 
-For the current release, make sure these migrations are applied:
-1. `supabase/migrations/20261202000024_enforce_verified_clinic_booking.sql`
-2. `supabase/migrations/20261202000025_cross_clinic_conflict_and_parallel_queue.sql`
-3. `supabase/migrations/20261202000026_enforce_accepted_receptionist_rls.sql`
-
 *(Tip: If you use separate Dev and Prod Supabase projects, run the SQL migrations on **Dev Supabase** first, verify on Dev Vercel, then run them on **Prod Supabase** before pushing `main`.)*
 
 ---

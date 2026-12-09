@@ -35,16 +35,27 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
     });
   }, [user?.id]);
 
-  const latestActiveApt = appointments.find((a) =>
-    ['confirmed', 'checked_in', 'in_consultation'].includes(a.appointment_status)
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const isPastAppointment = (a: AppointmentSummaryItem) => {
+    if (!a.scheduled_start_utc) return false;
+    const istDate = new Date(a.scheduled_start_utc).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return istDate < todayIst;
+  };
+  const isActiveStatus = (status: string) =>
+    ['pending_payment', 'confirmed', 'checked_in', 'in_consultation'].includes(status);
+
+  const latestActiveApt = appointments.find(
+    (a) => ['confirmed', 'checked_in', 'in_consultation'].includes(a.appointment_status) && !isPastAppointment(a)
   );
 
-  const upcomingCount = appointments.filter((a) =>
-    ['pending_payment', 'confirmed', 'checked_in', 'in_consultation'].includes(a.appointment_status)
+  const upcomingCount = appointments.filter(
+    (a) => isActiveStatus(a.appointment_status) && !isPastAppointment(a)
   ).length;
   const completedCount = appointments.filter((a) => a.appointment_status === 'completed').length;
-  const cancelledCount = appointments.filter((a) =>
-    ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+  const cancelledCount = appointments.filter(
+    (a) =>
+      ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status) ||
+      (isActiveStatus(a.appointment_status) && isPastAppointment(a))
   ).length;
 
   const filteredAppointments = appointments.filter((a) => {
@@ -52,10 +63,11 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
       statusTab === 'all'
         ? true
         : statusTab === 'upcoming'
-        ? ['pending_payment', 'confirmed', 'checked_in', 'in_consultation'].includes(a.appointment_status)
+        ? isActiveStatus(a.appointment_status) && !isPastAppointment(a)
         : statusTab === 'completed'
         ? a.appointment_status === 'completed'
-        : ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status);
+        : ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status) ||
+          (isActiveStatus(a.appointment_status) && isPastAppointment(a));
 
     const matchesTier = tierFilter === 'all' ? true : a.tier === tierFilter;
     return matchesStatus && matchesTier;

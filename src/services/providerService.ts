@@ -391,12 +391,23 @@ export async function generateSlotsFromRules(
   return { data, error: error?.message || null };
 }
 
+export async function clearUnbookedSlots(practitionerId: string, clinicId?: string | null) {
+  const { data, error } = await supabase.rpc('clear_unbooked_slots', {
+    p_practitioner_id: practitionerId,
+    p_clinic_id: clinicId || null,
+  });
+  return {
+    data: data as { success: boolean; deleted_slots_count: number } | null,
+    error: error?.message || null,
+  };
+}
+
 export async function fetchDoctorSlots(practitionerId: string): Promise<DoctorSlotItem[]> {
   const { data } = await supabase
     .from('appointment_slots')
     .select('*')
     .eq('practitioner_id', practitionerId)
-    .gte('slot_start_utc', new Date(Date.now() - 86400000).toISOString())
+    .gte('slot_start_utc', new Date(Date.now() - 15 * 60 * 1000).toISOString())
     .order('slot_start_utc', { ascending: true })
     .limit(100);
   return (data || []) as DoctorSlotItem[];
@@ -422,6 +433,18 @@ export async function fetchProviderAppointments(filter: {
   practitionerId?: string;
   clinicId?: string;
 }): Promise<ProviderAppointmentItem[]> {
+  try {
+    if (filter.practitionerId || filter.clinicId) {
+      await supabase.rpc('expire_past_appointments', {
+        p_practitioner_id: filter.practitionerId || null,
+        p_clinic_id: filter.clinicId || null,
+        p_patient_id: null,
+      });
+    }
+  } catch {
+    // Non-fatal fallback if migration 31 has not been applied yet
+  }
+
   let query = supabase
     .from('appointments')
     .select(`
@@ -1058,7 +1081,7 @@ export async function fetchReceptionistWorkspace(userId: string, preferredClinic
         .select('*')
         .eq('clinic_id', clinicId)
         .in('practitioner_id', doctorIds)
-        .gte('slot_start_utc', new Date(Date.now() - 86400000).toISOString())
+        .gte('slot_start_utc', new Date(Date.now() - 15 * 60 * 1000).toISOString())
         .order('slot_start_utc', { ascending: true })
         .limit(200),
     ]);

@@ -213,8 +213,10 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
       )
     );
     const completedApts = clinicScopedApts.filter((a) => a.appointment_status === 'completed');
-    const cancelledApts = clinicScopedApts.filter((a) =>
-      ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+    const cancelledApts = clinicScopedApts.filter(
+      (a) =>
+        ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status) ||
+        (toIstDate(a.scheduled_start_utc) < todayIst && a.appointment_status !== 'completed')
     );
 
     const baseList =

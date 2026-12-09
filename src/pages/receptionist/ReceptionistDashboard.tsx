@@ -4,6 +4,7 @@ import {
   fetchReceptionistWorkspace,
   fetchProviderAppointments,
   generateSlotsFromRules,
+  clearUnbookedSlots,
   updateSlotCapacityOrStatus,
   updateAppointmentProgress,
   createClinicDeskBooking,
@@ -97,11 +98,12 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
   const [ruleDayFilter, setRuleDayFilter] = useState<'all' | number>('all');
   const [ruleTierFilter, setRuleTierFilter] = useState<string>('all');
 
-  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const nextWeek = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const [genStart, setGenStart] = useState(tomorrow);
+  const [genStart, setGenStart] = useState(today);
   const [genEnd, setGenEnd] = useState(nextWeek);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isClearingSlots, setIsClearingSlots] = useState(false);
 
   // 1-Click Phone / Walk-In Desk Booking Modal
   const [showDeskBookingModal, setShowDeskBookingModal] = useState(false);
@@ -286,6 +288,23 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
     }
   };
 
+  const handleClearUnbookedSlots = async () => {
+    if (!activeDoctor || !clinic?.id) return;
+    setIsClearingSlots(true);
+    setFeedback(null);
+    const { data, error } = await clearUnbookedSlots(activeDoctor.id, clinic.id);
+    setIsClearingSlots(false);
+    if (error) {
+      setFeedback({ type: 'error', text: error });
+    } else {
+      setFeedback({
+        type: 'success',
+        text: `Cleared ${data?.deleted_slots_count ?? 0} unbooked slots. Booked slots were preserved.`,
+      });
+      await loadWorkspace();
+    }
+  };
+
   const handleUpdateSlot = async (slot: DoctorSlotItem, newCap?: number, newStatus?: 'available' | 'blocked') => {
     setFeedback(null);
     const { error } = await updateSlotCapacityOrStatus(slot.id, newCap, newStatus);
@@ -406,8 +425,10 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
     )
   );
   const completedApts = doctorApts.filter((a) => a.appointment_status === 'completed');
-  const cancelledApts = doctorApts.filter((a) =>
-    ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status)
+  const cancelledApts = doctorApts.filter(
+    (a) =>
+      ['cancelled_by_patient', 'cancelled_by_doctor', 'no_show'].includes(a.appointment_status) ||
+      (toIstDate(a.scheduled_start_utc) < todayIst && a.appointment_status !== 'completed')
   );
 
   const baseApts =
@@ -977,17 +998,29 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
               <h3 className="text-sm font-bold text-slate-900">
                 Clinic Slots &amp; Capacity
               </h3>
-              <select
-                value={selectedSlotTier}
-                onChange={(e) => setSelectedSlotTier(e.target.value)}
-                className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
-              >
-                <option value="all">All Booking Types</option>
-                <option value="regular">Regular</option>
-                <option value="priority_reserved">Priority Reserved</option>
-                <option value="sunday_holiday">Sunday &amp; Holiday</option>
-                <option value="after_hours">After-Hours</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                {doctorSlots.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isClearingSlots}
+                    onClick={handleClearUnbookedSlots}
+                  >
+                    {isClearingSlots ? 'Clearing...' : 'Clear Unbooked Slots'}
+                  </Button>
+                )}
+                <select
+                  value={selectedSlotTier}
+                  onChange={(e) => setSelectedSlotTier(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                >
+                  <option value="all">All Booking Types</option>
+                  <option value="regular">Regular</option>
+                  <option value="priority_reserved">Priority Reserved</option>
+                  <option value="sunday_holiday">Sunday &amp; Holiday</option>
+                  <option value="after_hours">After-Hours</option>
+                </select>
+              </div>
             </div>
 
             {dateKeys.length === 0 ? (

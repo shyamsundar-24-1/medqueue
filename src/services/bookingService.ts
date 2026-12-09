@@ -192,6 +192,22 @@ export async function cancelAppointment(
   }
 }
 
+export async function expirePastAppointments(params: {
+  practitionerId?: string;
+  clinicId?: string;
+  patientId?: string;
+}) {
+  try {
+    await supabase.rpc('expire_past_appointments', {
+      p_practitioner_id: params.practitionerId || null,
+      p_clinic_id: params.clinicId || null,
+      p_patient_id: params.patientId || null,
+    });
+  } catch {
+    // Non-fatal fallback if migration 31 has not been applied yet
+  }
+}
+
 /**
  * 5. Fetches all appointments for the current or given patient
  */
@@ -208,6 +224,8 @@ export async function fetchPatientAppointments(
     if (!effectiveUserId) {
       return [];
     }
+
+    await expirePastAppointments({ patientId: effectiveUserId });
 
     // Try view v_appointments_kolkata first (note: view exposes start_time_ist, not scheduled_start_utc)
     const { data: viewData, error: viewError } = await supabase
