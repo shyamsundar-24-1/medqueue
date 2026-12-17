@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { verifyRazorpayPaymentSignature, fetchRazorpayPayment } from '../_shared/razorpay.ts';
 import { sendAndRecordEmailNotification } from '../_shared/email.ts';
+import { dispatchPriorityAlertsForAppointment } from '../_shared/priorityAlert.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -155,10 +156,17 @@ Deno.serve(async (req) => {
       },
     });
 
+    // 8. Dispatch WhatsApp / SMS / Background PWA Push alerts if this is a Priority booking
+    const priorityAlertResult = await dispatchPriorityAlertsForAppointment(
+      supabaseAdmin,
+      apt.id
+    ).catch((err: any) => ({ error: err?.message || 'priority_alert_failed' }));
+
     return jsonResponse({
       success: true,
       ...recordRes,
       email_notification: emailResult,
+      priority_alert: priorityAlertResult,
     });
   } catch (err: any) {
     console.error('verify-payment error:', err?.message || err);

@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CareConnect Indore — Doctor Pitch Deck &amp; 1-Page Brochure</title>
+    <style>
+      :root {
+        --teal: #0f766e;
+        --teal-dark: #115e59;
+        --teal-soft: #f0fdfa;
+        --indigo: #4338ca;
+        --indigo-soft: #eef2ff;
+        --red: #b91c1c;
+        --red-soft: #fef2f2;
+        --amber: #b45309;
+        --amber-soft: #fffbeb;
+        --slate: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        background: #f1f5f9;
+        color: var(--slate);
+        line-height: 1.45;
+      }
+
+      /* Top Toolbar (Hidden on PDF Export) */
+      .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: #0f172a;
+        color: #fff;
+        padding: 12px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .toolbar-title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .toolbar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .btn {
+        border: 1px solid #334155;
+        background: #1e293b;
+        color: #e2e8f0;
+        padding: 7px 14px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .btn.active {
+        background: var(--teal);
+        border-color: var(--teal);
+        color: #fff;
+      }
+
+      .btn-primary {
+        background: #14b8a6;
+        border-color: #14b8a6;
+        color: #042f2e;
+        font-weight: 700;
+      }
+
+      .container {
+        max-width: 960px;
+        margin: 24px auto;
+        padding: 0 16px 48px;
+      }
+
+      .page-sheet {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 28px 32px;
+        margin-bottom: 24px;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 2px solid var(--teal-soft);
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+      }
+
+      .brand-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .logo-box {
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        background: var(--teal);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 15px;
+      }
+
+      .pill {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background: var(--teal-soft);
+        color: var(--teal-dark);
+        border: 1px solid #99f6e4;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.22;
+        color: var(--slate);
+      }
+
+      h2 {
+        margin: 0 0 8px;
+        font-size: 18px;
+        color: var(--slate);
+      }
+
+      h3 {
+        margin: 0 0 4px;
+        font-size: 13px;
+        color: var(--slate);
+      }
+
+      p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 13px 14px;
+        background: #fff;
+      }
+
+      .card-teal {
+        background: var(--teal-soft);
+        border-color: #99f6e4;
+      }
+
+      .card-indigo {
+        background: var(--indigo-soft);
+        border-color: #c7d2fe;
+      }
+
+      .card-red {
+        background: var(--red-soft);
+        border-color: #fecaca;
+      }
+
+      .card-amber {
+        background: var(--amber-soft);
+        border-color: #fde68a;
+      }
+
+      .stat-big {
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--teal-dark);
+        margin-top: 4px;
+      }
+
+      ul.clean {
+        margin: 8px 0 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      ul.clean li {
+        margin-bottom: 5px;
+      }
+
+      .slide-label {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--teal);
+        margin-bottom: 6px;
+      }
+
+      .cta-footer {
+        margin-top: 16px;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: #0f172a;
+        color: #fff;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .cta-footer p {
+        color: #cbd5e1;
+        font-size: 12px;
+      }
+
+      @media (max-width: 700px) {
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .page-sheet {
+          padding: 18px;
+        }
+      }
+
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .toolbar {
+          display: none !important;
+        }
+        .container {
+          margin: 0;
+          padding: 0;
+          max-width: 100%;
+        }
+        .page-sheet {
+          border: 1px solid #e2e8f0;
+          box-shadow: none;
+          border-radius: 12px;
+          margin: 0;
+          padding: 24px 28px;
+          page-break-after: always;
+          break-after: page;
+        }
+        #view-deck .page-sheet {
+          height: 185mm;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .page-sheet:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+      }
+
+      /* Full-frame presentation look for 5-Slide Deck on screen & print */
+      #view-deck .page-sheet {
+        min-height: 500px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 32px 36px;
+      }
+      #view-deck h1 {
+        font-size: 28px;
+        margin-top: 4px;
+      }
+      #view-deck h3 {
+        font-size: 16px;
+        margin-bottom: 6px;
+      }
+      #view-deck p,
+      #view-deck ul.clean {
+        font-size: 14.5px;
+        line-height: 1.55;
+      }
+      #view-deck .card {
+        padding: 18px 20px;
+      }
+      #view-deck .stat-big {
+        font-size: 28px;
+        margin: 8px 0;
+      }
+      .slide-footer {
+        margin-top: 20px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <div class="toolbar-title">CareConnect — Indore Clinic Partner Pack</div>
+      <div class="toolbar-actions">
+        <button id="btn-brochure" class="btn active" onclick="showView('brochure')">
+          1-Page Doctor Brochure
+        </button>
+        <button id="btn-deck" class="btn" onclick="showView('deck')">
+          5-Slide Pitch Deck
+        </button>
+        <button class="btn btn-primary" onclick="window.print()">
+          Export / Save as PDF
+        </button>
+      </div>
+    </div>
+
+    <div class="container">
+      <!-- ==================== 1-PAGE PRINTABLE BROCHURE ==================== -->
+      <div id="view-brochure">
+        <section class="page-sheet">
+          <div class="brand-row">
+            <div class="brand-badge">
+              <div class="logo-box">CC</div>
+              <div>
+                <div style="font-weight: 800; font-size: 16px;">CareConnect</div>
+                <div style="font-size: 11px; color: var(--muted);">Indore Healthcare Pilot • Verified Clinics Only</div>
+              </div>
+            </div>
+            <span class="pill">Zero Setup Fee • 30-Day Free Pilot</span>
+          </div>
+
+          <h1>Earn Extra From Priority, Sunday &amp; After-Hours Bookings — Without Changing Your OPD</h1>
+          <p style="margin-top: 6px;">
+            Keep using your existing clinic software or register for regular patients. CareConnect only sends
+            you patients willing to pay extra for <strong>Priority slots</strong>, <strong>Sundays</strong>, or <strong>Evening hours</strong>.
+          </p>
+
+          <div class="grid-3">
+            <div class="card card-indigo">
+              <h3>1. Dedicated Priority Pool</h3>
+              <p>Only <strong>2–4 Priority tokens/hour</strong> in a separate cap—never disrupts your regular OPD flow.</p>
+            </div>
+            <div class="card card-teal">
+              <h3>2. No Tab-Watching Needed</h3>
+              <p>Receptionist gets an <strong>instant phone push / alert</strong> with token <strong>#PRIO-001</strong> &amp; patient mobile.</p>
+            </div>
+            <div class="card card-red">
+              <h3>3. Clinical Triage First</h3>
+              <p>Medical emergencies always override commercial tiers. Doctor stays <strong>100% in control</strong>.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>How It Works in Your Clinic (Zero Overhead)</h3>
+              <ul class="clean">
+                <li><strong>Keep your existing OPD software:</strong> No need to enter regular walk-in patients into CareConnect.</li>
+                <li><strong>Patient sees rush &amp; books Priority:</strong> Gets token <code>#PRIO-001</code> + your Receptionist's phone number.</li>
+                <li><strong>Instant alert on your phone:</strong> Tap <em>Enable Phone Alerts</em> once on our PWA mobile app—works even when closed.</li>
+                <li><strong>1-tap optional Rush / Leave controls:</strong> Mark <em>Light / Busy / Heavy</em> or block a full day in 2 seconds.</li>
+              </ul>
+            </div>
+
+            <div class="card card-amber">
+              <h3>Simple Monthly Revenue Math (Example)</h3>
+              <p>Even with just a handful of time-sensitive patients per day:</p>
+              <div class="stat-big">+₹27,000 to ₹45,000 / month</div>
+              <ul class="clean">
+                <li><strong>3 Priority patients/day</strong> × ₹300 extra = <strong>₹900/day</strong></li>
+                <li><strong>Sunday / After-Hours</strong> = additional weekend/evening income</li>
+                <li><strong>₹0 Fixed Monthly Fee</strong> — only pay platform fee on completed bookings.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="cta-footer">
+            <div>
+              <div style="font-weight: 700; font-size: 14px;">Go Live in 10 Minutes — Indore Pilot Program</div>
+              <p>Free clinic verification, slot setup, and receptionist onboarding included.</p>
+            </div>
+            <div style="text-align: right; font-size: 12px;">
+              <div><strong>Contact:</strong> +91 ____________</div>
+              <div style="color: #5eead4;"><strong>Web / PWA:</strong> ______________________</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ==================== 5-SLIDE PITCH DECK ==================== -->
+      <div id="view-deck" class="hidden">
+        <!-- SLIDE 1 -->
+        <section class="page-sheet">
+          <div>
+            <div class="brand-row">
+              <span class="slide-label">Slide 1 of 5 • The Opportunity</span>
+              <span class="pill">CareConnect Indore Pilot</span>
+            </div>
+            <h1>Busy Clinic Rooms Have Hidden Revenue You’re Leaving on the Table</h1>
+            <p style="margin-top: 10px;">
+              Every busy OPD has two kinds of patients: those happy to wait, and working professionals / families
+              willing to pay extra to save 60–90 minutes.
+            </p>
+          </div>
+          <div class="grid-2" style="margin-top: 20px;">
+            <div class="card">
+              <h3>Today’s Problem</h3>
+              <ul class="clean">
+                <li>Walk-in queues get crowded (15–25+ waiting) during peak hours.</li>
+                <li>Time-sensitive patients leave without consulting or ask staff for favors.</li>
+                <li>Clinics don’t want complex new HMS software that slows down the desk.</li>
+              </ul>
+            </div>
+            <div class="card card-teal">
+              <h3>The CareConnect Solution</h3>
+              <ul class="clean">
+                <li>A lightweight Priority, Sunday &amp; After-Hours booking layer.</li>
+                <li>Works <strong>alongside</strong> your existing OPD register or software.</li>
+                <li>Fair, transparent token system (<code>#PRIO-001</code>) with zero queue chaos.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>CareConnect • Verified Doctor &amp; Priority Queue Platform</span>
+            <span>Indore Healthcare Pilot</span>
+          </div>
+        </section>
+
+        <!-- SLIDE 2 -->
+        <section class="page-sheet">
+          <div>
+            <div class="brand-row">
+              <span class="slide-label">Slide 2 of 5 • Zero Workflow Disruption</span>
+              <span class="pill">Works With Your Existing Software</span>
+            </div>
+            <h1>No Need to Replace Your Existing OPD Software or Enter Regular Patients</h1>
+          </div>
+          <div class="grid-3" style="margin-top: 20px;">
+            <div class="card">
+              <h3>Step 1: Set Priority Quota</h3>
+              <p>Doctor sets just <strong>2–4 Priority slots per hour</strong> (plus optional Sunday/Evening hours).</p>
+            </div>
+            <div class="card card-indigo">
+              <h3>Step 2: Instant Phone Alert</h3>
+              <p>When a Priority booking is paid, the receptionist gets an <strong>instant PWA Push Alert</strong>—no need to keep a browser tab open.</p>
+            </div>
+            <div class="card card-teal">
+              <h3>Step 3: Seamless Check-In</h3>
+              <p>Patient shows <code>#PRIO-001</code> (and already has the reception number). Desk slots them right in.</p>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Zero Double Entry • Instant Receptionist Alerts</span>
+            <span>Indore Healthcare Pilot</span>
+          </div>
+        </section>
+
+        <!-- SLIDE 3 -->
+        <section class="page-sheet">
+          <div>
+            <div class="brand-row">
+              <span class="slide-label">Slide 3 of 5 • Fair Queue &amp; Clinical Control</span>
+              <span class="pill">Doctor Always Decides</span>
+            </div>
+            <h1>Built Around Medical Ethics &amp; Regular Patient Fairness</h1>
+          </div>
+          <div class="grid-2" style="margin-top: 20px;">
+            <div class="card card-red">
+              <h3>Clinical Triage Always First</h3>
+              <p>Emergency patients always override commercial booking tiers. Doctors and receptionists retain 100% queue control.</p>
+            </div>
+            <div class="card">
+              <h3>Protected Regular OPD</h3>
+              <ul class="clean">
+                <li><strong>Never overtakes checked-in patients</strong> automatically.</li>
+                <li><strong>Hourly cap (2–4/hour)</strong> ensures regular patients don’t feel pushed back.</li>
+                <li><strong>1-Click Full-Day Leave</strong> blocks slots instantly when the doctor is unavailable.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Clinical Integrity &amp; Fair Queue Enforced</span>
+            <span>Indore Healthcare Pilot</span>
+          </div>
+        </section>
+
+        <!-- SLIDE 4 -->
+        <section class="page-sheet">
+          <div>
+            <div class="brand-row">
+              <span class="slide-label">Slide 4 of 5 • Clinic Economics</span>
+              <span class="pill">Win-Win Model</span>
+            </div>
+            <h1>Simple Math: Extra Income Without Extra Clinic Hours</h1>
+          </div>
+          <div>
+            <div class="grid-3" style="margin-top: 16px;">
+              <div class="card">
+                <h3>Conservative (2 Priority/Day)</h3>
+                <div class="stat-big">+₹18,000/mo</div>
+                <p>2 patients × ₹300 extra × 30 days</p>
+              </div>
+              <div class="card card-teal">
+                <h3>Typical (4 Priority/Day)</h3>
+                <div class="stat-big">+₹36,000/mo</div>
+                <p>4 patients × ₹300 extra × 30 days</p>
+              </div>
+              <div class="card card-amber">
+                <h3>+ Sunday / After-Hours</h3>
+                <div class="stat-big">+₹15,000+/mo</div>
+                <p>Optional weekend &amp; evening OPD slots</p>
+              </div>
+            </div>
+            <p style="margin-top: 16px;">
+              <strong>₹0 Fixed Monthly Subscription:</strong> You keep your full consultation fee; CareConnect only charges a small platform fee per online booking.
+            </p>
+          </div>
+          <div class="slide-footer">
+            <span>Zero Fixed Cost • Pay Only Per Booking</span>
+            <span>Indore Healthcare Pilot</span>
+          </div>
+        </section>
+
+        <!-- SLIDE 5 -->
+        <section class="page-sheet">
+          <div>
+            <div class="brand-row">
+              <span class="slide-label">Slide 5 of 5 • 30-Day Indore Pilot Offer</span>
+              <span class="pill">Go Live Today</span>
+            </div>
+            <h1>Zero-Risk 30-Day Pilot for Indore Clinics</h1>
+          </div>
+          <div class="grid-2" style="margin-top: 16px;">
+            <div class="card card-teal">
+              <h3>What You Get Free</h3>
+              <ul class="clean">
+                <li>Verified Doctor &amp; Clinic profile on CareConnect</li>
+                <li>Installable Mobile App (PWA) for Doctor &amp; Receptionist</li>
+                <li>Instant Priority Phone Alerts &amp; QR Standee link for waiting room</li>
+                <li>10-minute onboarding by our Indore team</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Zero Commitment</h3>
+              <ul class="clean">
+                <li>No monthly software fee or lock-in contract</li>
+                <li>Keep your existing OPD software untouched</li>
+                <li>Pause or stop slots anytime in 1 click</li>
+              </ul>
+            </div>
+          </div>
+          <div class="cta-footer">
+            <div>
+              <div style="font-weight: 700; font-size: 15px;">Let’s Activate Your Clinic Today</div>
+              <p>Reply on WhatsApp to schedule a 5-minute onboarding.</p>
+            </div>
+            <div style="text-align: right; font-size: 13px;">
+              <div><strong>Name / Phone:</strong> ______________________</div>
+              <div style="color: #5eead4;"><strong>CareConnect Indore</strong></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      function showView(view) {
+        var brochure = document.getElementById('view-brochure');
+        var deck = document.getElementById('view-deck');
+        var btnBrochure = document.getElementById('btn-brochure');
+        var btnDeck = document.getElementById('btn-deck');
+        if (view === 'deck') {
+          brochure.classList.add('hidden');
+          deck.classList.remove('hidden');
+          btnDeck.classList.add('active');
+          btnBrochure.classList.remove('active');
+        } else {
+          deck.classList.add('hidden');
+          brochure.classList.remove('hidden');
+          btnBrochure.classList.add('active');
+          btnDeck.classList.remove('active');
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -18,6 +18,12 @@ import { Button } from '../../components/ui/Button';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { sortQueueAppointments } from '../../utils/queueOrder';
 import {
+  isPushSupported,
+  isSubscribedToPriorityPush,
+  subscribeToPriorityPush,
+  unsubscribeFromPriorityPush,
+} from '../../services/pushNotificationService';
+import {
   Stethoscope,
   CheckCircle,
   Calendar,
@@ -30,6 +36,7 @@ import {
   Search,
   Users,
   Phone,
+  BellRing,
 } from 'lucide-react';
 
 interface DoctorDashboardProps {
@@ -51,6 +58,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
   const [patientSearch, setPatientSearch] = useState<string>('');
   const [ownedClinicsSummary, setOwnedClinicsSummary] = useState<OwnedClinicManagementItem[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isPushEnabled, setIsPushEnabled] = useState(false);
+  const [isUpdatingPush, setIsUpdatingPush] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<{ id: string; title: string; message: string; type: string; metadata?: any }[]>([]);
 
   const loadWorkspace = async (showLoader = false) => {
@@ -137,6 +147,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
 
   useEffect(() => {
     loadWorkspace(true);
+    isSubscribedToPriorityPush().then(setIsPushEnabled);
   }, [user?.id]);
 
   const handleProgress = async (
@@ -292,14 +303,58 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
               Your clinic activity · {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
             </p>
           </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onNavigate?.('/doctor/schedule')}
-          >
-            + Add availability
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isPushSupported() && (
+              <Button
+                variant={isPushEnabled ? 'primary' : 'outline'}
+                size="sm"
+                disabled={isUpdatingPush}
+                onClick={async () => {
+                  if (!user?.id) return;
+                  setIsUpdatingPush(true);
+                  setPushMessage(null);
+                  if (isPushEnabled) {
+                    const { error } = await unsubscribeFromPriorityPush(user.id);
+                    setIsUpdatingPush(false);
+                    if (!error) setIsPushEnabled(false);
+                    return;
+                  }
+                  const res = await subscribeToPriorityPush(user.id);
+                  setIsUpdatingPush(false);
+                  if (res.error) {
+                    setActionError(res.error);
+                  } else {
+                    setIsPushEnabled(res.subscribed);
+                    if (res.message) setPushMessage(res.message);
+                  }
+                }}
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                {isPushEnabled ? 'Phone Alerts On' : 'Enable Phone Alerts'}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigate?.('/doctor/schedule')}
+            >
+              + Add availability
+            </Button>
+          </div>
         </div>
+
+        {pushMessage && (
+          <Card className="p-3 bg-teal-50 border-teal-200 text-teal-900 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium">{pushMessage}</span>
+            <button
+              type="button"
+              onClick={() => setPushMessage(null)}
+              className="text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Dismiss
+            </button>
+          </Card>
+        )}
 
         {/* Approval / In-App Notifications */}
         {notifications.map((n) => (

@@ -19,6 +19,13 @@ import {
   ClinicLiveQueueStatus,
   ClinicRushLevel,
 } from '../../services/marketplaceService';
+import {
+  isPushSupported,
+  isSubscribedToPriorityPush,
+  subscribeToPriorityPush,
+  unsubscribeFromPriorityPush,
+  showLocalPriorityNotification,
+} from '../../services/pushNotificationService';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -120,6 +127,8 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
   const [isUpdatingRush, setIsUpdatingRush] = useState(false);
   const [priorityAlerts, setPriorityAlerts] = useState<ProviderAppointmentItem[]>([]);
   const [isAlertMuted, setIsAlertMuted] = useState(false);
+  const [isPushEnabled, setIsPushEnabled] = useState(false);
+  const [isUpdatingPush, setIsUpdatingPush] = useState(false);
   const seenPriorityIdsRef = useRef<Set<string> | null>(null);
 
   const setFeedback = useFeedbackToast();
@@ -170,6 +179,11 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
             newlyArrived.forEach((a) => seenPriorityIdsRef.current?.add(a.id));
             setPriorityAlerts((prev) => [...newlyArrived, ...prev]);
             if (!isAlertMuted) playPriorityChime();
+            const first = newlyArrived[0];
+            showLocalPriorityNotification(
+              `Priority Booking #${first.token_number}`,
+              `${first.patient_name} booked a Priority slot.`
+            );
           }
         }
       }
@@ -181,7 +195,32 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
 
   useEffect(() => {
     loadWorkspace(true);
+    isSubscribedToPriorityPush().then(setIsPushEnabled);
   }, [user?.id]);
+
+  const handleTogglePush = async () => {
+    if (!user?.id) return;
+    setIsUpdatingPush(true);
+    if (isPushEnabled) {
+      const { error } = await unsubscribeFromPriorityPush(user.id);
+      setIsUpdatingPush(false);
+      if (error) {
+        setFeedback({ type: 'error', text: error });
+      } else {
+        setIsPushEnabled(false);
+        setFeedback({ type: 'success', text: 'Phone push alerts turned off.' });
+      }
+      return;
+    }
+    const res = await subscribeToPriorityPush(user.id);
+    setIsUpdatingPush(false);
+    if (res.error) {
+      setFeedback({ type: 'error', text: res.error });
+    } else {
+      setIsPushEnabled(res.subscribed);
+      setFeedback({ type: 'success', text: res.message });
+    }
+  };
 
   // Poll appointments every 25s while tab is visible so paid Priority bookings alert immediately
   useEffect(() => {
@@ -650,10 +689,25 @@ export const ReceptionistDashboard: React.FC<ReceptionistDashboardProps> = ({ se
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant={priorityThisHourCount >= 4 ? 'amber' : 'slate'} size="sm">
                     Priority This Hour: {priorityThisHourCount}/4
                   </Badge>
+                  {isPushSupported() && (
+                    <Button
+                      size="sm"
+                      variant={isPushEnabled ? 'primary' : 'outline'}
+                      disabled={isUpdatingPush}
+                      onClick={handleTogglePush}
+                    >
+                      <BellRing className="w-3.5 h-3.5" />
+                      {isUpdatingPush
+                        ? 'Updating...'
+                        : isPushEnabled
+                        ? 'Phone Alerts On'
+                        : 'Enable Phone Alerts'}
+                    </Button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setIsAlertMuted((m) => !m)}

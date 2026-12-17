@@ -137,7 +137,14 @@ export async function confirmAppointmentFromHold(
       return { data: null, error: error.message };
     }
 
-    return { data: data as AppointmentConfirmationResponse, error: null };
+    const confirmed = data as AppointmentConfirmationResponse;
+    if (confirmed?.appointment_id && confirmed?.token_number?.startsWith('PRIO-')) {
+      supabase.functions
+        .invoke('send-priority-alert', { body: { appointment_id: confirmed.appointment_id } })
+        .catch(() => {});
+    }
+
+    return { data: confirmed, error: null };
   } catch (err: any) {
     console.error('Unexpected error in confirmAppointmentFromHold:', err);
     return { data: null, error: err.message || 'Failed to confirm appointment.' };
